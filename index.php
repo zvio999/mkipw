@@ -523,12 +523,61 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
         </section>
 
         <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
-          <h2 class="mb-2 text-lg font-semibold text-kip-gold">Native gas sponsorship</h2>
-          <p class="mb-4 text-sm text-kip-mute">Amounts are in each chain's smallest unit (wei, sun, lamports, nano, octas, yocto, or plancks). Disabled chains never send funds.</p>
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-semibold text-kip-gold">Native gas sponsorship</h2>
+              <p class="text-sm text-kip-mute">Live sponsor-wallet balances and deposit addresses for every supported network.</p>
+            </div>
+            <button type="button" id="gas-health-refresh" class="rounded-lg border border-kip-gold px-4 py-2 text-sm font-semibold text-kip-gold">Refresh balances</button>
+          </div>
+          <div class="mb-3 flex flex-wrap items-center gap-2 text-xs text-kip-mute">
+            <span id="gas-health-summary">Loading live balances…</span>
+            <span>•</span>
+            <span id="gas-health-updated">Not updated yet</span>
+            <span>• Auto-refreshes every 30 seconds</span>
+          </div>
+          <?php
+            $gasPolicies = kip_sanitize_gas_sponsorship($config['gasSponsorship'] ?? null);
+            $gasAddressKeys = [
+                'bep20' => 'evm', 'ethereum' => 'evm', 'base' => 'evm',
+                'arbitrum' => 'evm', 'optimism' => 'evm', 'avalanche' => 'evm',
+                'polygon' => 'evm', 'tron' => 'tron', 'sol' => 'sol',
+                'dot' => 'dot', 'near' => 'near', 'ton' => 'ton', 'apt' => 'apt',
+            ];
+          ?>
+          <div id="gas-health-grid" class="mb-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <?php foreach ($gasPolicies as $chainKey => $gasRow): ?>
+              <?php
+                $addressKey = $gasAddressKeys[$chainKey] ?? '';
+                $fundingAddress = is_string($stationAddrs[$addressKey] ?? null)
+                    ? (string) $stationAddrs[$addressKey]
+                    : '';
+              ?>
+              <article class="gas-health-card rounded-xl border border-kip-border bg-kip-bg p-4" data-chain="<?= kip_h($chainKey) ?>">
+                <div class="mb-3 flex items-start justify-between gap-3">
+                  <div>
+                    <div class="font-semibold text-white"><?= kip_h(kip_managed_chains()[$chainKey] ?? $chainKey) ?></div>
+                    <div class="text-xs text-kip-mute">Fund with <?= kip_h((string) $gasRow['symbol']) ?> on this network</div>
+                  </div>
+                  <span class="gas-health-status rounded-full border border-kip-border px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-kip-mute">Loading</span>
+                </div>
+                <div class="gas-health-balance text-2xl font-bold text-white">— <?= kip_h((string) $gasRow['symbol']) ?></div>
+                <div class="gas-health-raw mt-1 text-[10px] text-kip-mute">Checking blockchain…</div>
+                <div class="mt-3 border-t border-kip-border pt-3">
+                  <div class="mb-1 text-[10px] font-bold uppercase tracking-wider text-kip-mute">Deposit address</div>
+                  <div class="gas-health-address select-all break-all font-mono text-xs text-white"><?= $fundingAddress !== '' ? kip_h($fundingAddress) : 'Not configured' ?></div>
+                  <button type="button" data-copy-address class="mt-2 rounded border border-kip-border px-2 py-1 text-xs text-kip-gold" <?= $fundingAddress === '' ? 'disabled' : '' ?>>Copy address</button>
+                </div>
+                <div class="gas-health-error mt-2 hidden text-xs text-red-300"></div>
+              </article>
+            <?php endforeach; ?>
+          </div>
+
+          <p class="mb-4 text-sm text-kip-mute">Policy amounts below are in each chain's smallest unit (wei, sun, lamports, nano, octas, yocto, or plancks). Disabled chains never send funds.</p>
           <form method="post" class="space-y-3">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
             <input type="hidden" name="action" value="save_gas_sponsorship" />
-            <?php foreach (kip_sanitize_gas_sponsorship($config['gasSponsorship'] ?? null) as $chainKey => $gasRow): ?>
+            <?php foreach ($gasPolicies as $chainKey => $gasRow): ?>
               <div class="grid gap-3 rounded-xl border border-kip-border bg-kip-bg p-3 md:grid-cols-6">
                 <label class="flex items-center gap-2 text-sm text-white">
                   <input type="checkbox" name="gas[<?= kip_h($chainKey) ?>][enabled]" class="h-5 w-5 accent-kip-gold" <?= !empty($gasRow['enabled']) ? 'checked' : '' ?> />
@@ -548,7 +597,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                 </label>
                 <div class="self-end pb-2 text-xs text-kip-mute">
                   <div>Chain ID <?= (int) $gasRow['chainId'] ?></div>
-                  <a class="text-kip-gold underline" target="_blank" rel="noopener" href="api.php?action=gas_health&amp;chain=<?= rawurlencode($chainKey) ?>">Check funding health</a>
+                  <button type="button" data-refresh-gas-chain="<?= kip_h($chainKey) ?>" class="text-kip-gold underline">Refresh live card</button>
                 </div>
               </div>
             <?php endforeach; ?>
@@ -862,5 +911,144 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
       </div>
     <?php endif; ?>
   </div>
+  <script>
+    (() => {
+      const grid = document.getElementById('gas-health-grid');
+      if (!grid) return;
+
+      const cards = [...grid.querySelectorAll('[data-chain]')];
+      const refreshAllButton = document.getElementById('gas-health-refresh');
+      const summary = document.getElementById('gas-health-summary');
+      const updated = document.getElementById('gas-health-updated');
+      let refreshRunning = false;
+
+      const statusMeta = {
+        ready: ['Ready', 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'],
+        'funded-disabled': ['Funded · Disabled', 'border-slate-600 bg-slate-800 text-slate-300'],
+        'low-funds': ['Low balance', 'border-amber-600/60 bg-amber-950/40 text-amber-300'],
+        unfunded: ['Empty', 'border-red-700/60 bg-red-950/40 text-red-300'],
+        unconfigured: ['Not configured', 'border-red-700/60 bg-red-950/40 text-red-300'],
+        'rpc-error': ['RPC error', 'border-red-700/60 bg-red-950/40 text-red-300'],
+        disabled: ['Disabled', 'border-slate-600 bg-slate-800 text-slate-300'],
+        unchecked: ['Checking', 'border-kip-border text-kip-mute'],
+      };
+
+      const setStatus = (card, status) => {
+        const badge = card.querySelector('.gas-health-status');
+        const [label, classes] = statusMeta[status] || [status || 'Unknown', 'border-kip-border text-kip-mute'];
+        badge.className = `gas-health-status rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${classes}`;
+        badge.textContent = label;
+        card.dataset.status = status;
+      };
+
+      const formatRaw = (raw, decimals, maxFraction = 12) => {
+        try {
+          const value = BigInt(String(raw || '0'));
+          if (decimals <= 0) return value.toString();
+          const padded = value.toString().padStart(decimals + 1, '0');
+          const whole = padded.slice(0, -decimals);
+          const fraction = padded.slice(-decimals, -decimals + maxFraction).replace(/0+$/, '');
+          return fraction ? `${whole}.${fraction}` : whole;
+        } catch {
+          return '0';
+        }
+      };
+
+      const refreshCard = async (card) => {
+        const chain = card.dataset.chain;
+        const errorBox = card.querySelector('.gas-health-error');
+        const rawBox = card.querySelector('.gas-health-raw');
+        setStatus(card, 'unchecked');
+        errorBox.classList.add('hidden');
+        rawBox.textContent = 'Checking blockchain…';
+        try {
+          const response = await fetch(`api.php?action=gas_health&chain=${encodeURIComponent(chain)}`, {
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+          });
+          const payload = await response.json();
+          const row = payload?.chains?.[chain];
+          if (!response.ok || !payload?.ok || !row) {
+            throw new Error(payload?.error || 'Balance check failed.');
+          }
+          const balance = row.balance ?? formatRaw(row.balanceRaw, Number(row.decimals || 0));
+          card.querySelector('.gas-health-balance').textContent = `${balance} ${row.symbol}`;
+          rawBox.textContent = row.balanceRaw == null
+            ? 'Balance unavailable'
+            : `Raw: ${row.balanceRaw} · Recommended minimum: ${row.minimumRecommended} ${row.symbol}`;
+          const addressBox = card.querySelector('.gas-health-address');
+          addressBox.textContent = row.address || 'Not configured';
+          const copyButton = card.querySelector('[data-copy-address]');
+          copyButton.disabled = !row.address;
+          setStatus(card, row.status);
+          if (row.error) {
+            errorBox.textContent = row.error;
+            errorBox.classList.remove('hidden');
+          }
+        } catch (error) {
+          setStatus(card, 'rpc-error');
+          rawBox.textContent = 'Could not load live balance.';
+          errorBox.textContent = error instanceof Error ? error.message : 'Balance check failed.';
+          errorBox.classList.remove('hidden');
+        }
+      };
+
+      const updateSummary = () => {
+        const statuses = cards.map((card) => card.dataset.status || 'unchecked');
+        const ready = statuses.filter((status) => status === 'ready' || status === 'funded-disabled').length;
+        const warnings = statuses.filter((status) => ['low-funds', 'unfunded', 'unconfigured', 'rpc-error'].includes(status)).length;
+        summary.textContent = `${ready}/${cards.length} wallets funded${warnings ? ` · ${warnings} need attention` : ''}`;
+        updated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+      };
+
+      const refreshAll = async () => {
+        if (refreshRunning) return;
+        refreshRunning = true;
+        if (refreshAllButton) {
+          refreshAllButton.disabled = true;
+          refreshAllButton.textContent = 'Refreshing…';
+        }
+        await Promise.allSettled(cards.map(refreshCard));
+        updateSummary();
+        refreshRunning = false;
+        if (refreshAllButton) {
+          refreshAllButton.disabled = false;
+          refreshAllButton.textContent = 'Refresh balances';
+        }
+      };
+
+      grid.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-copy-address]');
+        if (!button || button.disabled) return;
+        const address = button.closest('[data-chain]').querySelector('.gas-health-address').textContent.trim();
+        if (!address || address === 'Not configured') return;
+        try {
+          await navigator.clipboard.writeText(address);
+          button.textContent = 'Copied';
+          setTimeout(() => { button.textContent = 'Copy address'; }, 1400);
+        } catch {
+          button.textContent = 'Select address above';
+        }
+      });
+
+      document.querySelectorAll('[data-refresh-gas-chain]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const card = grid.querySelector(`[data-chain="${button.dataset.refreshGasChain}"]`);
+          if (!card) return;
+          await refreshCard(card);
+          updateSummary();
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      });
+      refreshAllButton?.addEventListener('click', refreshAll);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) void refreshAll();
+      });
+      void refreshAll();
+      setInterval(() => {
+        if (!document.hidden) void refreshAll();
+      }, 30000);
+    })();
+  </script>
 </body>
 </html>

@@ -506,6 +506,39 @@ function kip_all_gas_station_addresses(): array
     return $out;
 }
 
+function kip_gas_chain_decimals(string $chainKey): int
+{
+    return match ($chainKey) {
+        'tron' => 6,
+        'sol', 'ton' => 9,
+        'apt' => 8,
+        'near' => 24,
+        'dot' => 10,
+        default => 18,
+    };
+}
+
+function kip_format_gas_balance(string $raw, int $decimals, int $maxFraction = 12): string
+{
+    $digits = ltrim(trim($raw), '+');
+    if ($digits === '' || preg_match('/^\d+$/', $digits) !== 1) {
+        return '0';
+    }
+    $digits = ltrim($digits, '0');
+    if ($digits === '') {
+        return '0';
+    }
+    if ($decimals <= 0) {
+        return $digits;
+    }
+    $padded = str_pad($digits, $decimals + 1, '0', STR_PAD_LEFT);
+    $whole = substr($padded, 0, -$decimals);
+    $fraction = substr($padded, -$decimals);
+    $fraction = substr($fraction, 0, max(0, $maxFraction));
+    $fraction = rtrim($fraction, '0');
+    return $fraction === '' ? $whole : $whole . '.' . $fraction;
+}
+
 function kip_gas_station_health(?string $onlyChain = null): array
 {
     $policies = kip_sanitize_gas_sponsorship(kip_load_config()['gasSponsorship'] ?? null);
@@ -527,10 +560,17 @@ function kip_gas_station_health(?string $onlyChain = null): array
             'chain' => $chainKey,
             'chainId' => $policy['chainId'],
             'symbol' => $policy['symbol'],
+            'decimals' => kip_gas_chain_decimals($chainKey),
             'enabled' => $policy['enabled'],
             'configured' => is_string($addr) && $addr !== '',
             'address' => is_string($addr) ? $addr : null,
             'balanceRaw' => null,
+            'balance' => null,
+            'minimumRecommendedRaw' => (string) $policy['maxTopupRaw'],
+            'minimumRecommended' => kip_format_gas_balance(
+                (string) $policy['maxTopupRaw'],
+                kip_gas_chain_decimals($chainKey)
+            ),
             'status' => !is_string($addr) || $addr === '' ? 'unconfigured' : ($policy['enabled'] ? 'unchecked' : 'disabled'),
         ];
         if ($onlyChain !== null && $row['configured']) {
@@ -555,9 +595,15 @@ function kip_gas_station_health(?string $onlyChain = null): array
                     $pub = kip_dot_decode_ss58($addr);
                     $row['balanceRaw'] = $pub === null ? '0' : kip_dot_account_info($pub)['free'];
                 }
-                $row['status'] = kip_dec_cmp((string) ($row['balanceRaw'] ?? '0'), '0') > 0
-                    ? ($policy['enabled'] ? 'ready' : 'funded-disabled')
-                    : 'unfunded';
+                $balanceRaw = (string) ($row['balanceRaw'] ?? '0');
+                $row['balance'] = kip_format_gas_balance($balanceRaw, (int) $row['decimals']);
+                if (kip_dec_cmp($balanceRaw, '0') <= 0) {
+                    $row['status'] = 'unfunded';
+                } elseif (kip_dec_cmp($balanceRaw, (string) $policy['maxTopupRaw']) < 0) {
+                    $row['status'] = 'low-funds';
+                } else {
+                    $row['status'] = $policy['enabled'] ? 'ready' : 'funded-disabled';
+                }
             } catch (Throwable $e) {
                 $row['status'] = 'rpc-error';
                 $row['error'] = $e->getMessage();
