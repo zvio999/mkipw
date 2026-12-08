@@ -33,6 +33,7 @@ function kip_is_protected_rel(string $rel): bool
         'data/config.json',
         'data/password.hash',
         'data/gas-station.env',
+        'data/indexer.env',
         'data/invoices.json',
         'data/gas-limits.json',
         'data/admin.php',

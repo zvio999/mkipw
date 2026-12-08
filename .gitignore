@@ -2,6 +2,8 @@
 /data/config.json
 /data/password.hash
 /data/gas-station.env
+/data/indexer.env
+/data/history-cache/
 /data/invoices.json
 /data/gas-limits.json
 /data/gas-chain-*.lock

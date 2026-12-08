@@ -9,6 +9,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require_once __DIR__ . '/rpc.php';
 require_once __DIR__ . '/gas.php';
+require_once __DIR__ . '/history.php';
 
 session_name('KIPADMINSESS');
 session_start([
@@ -25,6 +26,7 @@ if (empty($_SESSION['csrf'])) {
 $flash = '';
 $flashError = '';
 $rpcTest = null;
+$indexerTest = null;
 $needsSetup = !kip_password_exists();
 $loggedIn = !empty($_SESSION['kip_admin']);
 
@@ -161,6 +163,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && kip_csrf_ok()) {
         } elseif ($action === 'test_rpc') {
             $url = trim((string) ($_POST['testUrl'] ?? ''));
             $rpcTest = kip_test_rpc($url);
+        } elseif ($action === 'save_indexer') {
+            try {
+                $clear = isset($_POST['clearKey']);
+                $key = trim((string) ($_POST['alchemyKey'] ?? ''));
+                if (!$clear && $key === '') {
+                    $flashError = 'Paste the Alchemy API key, or tick "Remove key".';
+                } else {
+                    kip_save_alchemy_key($clear ? '' : $key);
+                    $flash = $clear
+                        ? 'Alchemy key removed. Wallets fall back to free explorers.'
+                        : 'Alchemy key saved. It stays on the server in data/indexer.env.';
+                }
+            } catch (Throwable $error) {
+                $flashError = $error->getMessage();
+            }
+        } elseif ($action === 'test_indexer') {
+            $indexerTest = [];
+            foreach (array_keys(kip_history_networks()) as $networkKey) {
+                try {
+                    $result = kip_wallet_history($networkKey, '0xF977814e90dA44bFA03b6295A0616a897441aceC');
+                    $indexerTest[$networkKey] = !empty($result['ok'])
+                        ? count($result['transfers']) . ' transfers'
+                        : (string) ($result['error'] ?? 'failed');
+                } catch (Throwable $error) {
+                    $indexerTest[$networkKey] = $error->getMessage();
+                }
+            }
         } elseif ($action === 'add_token') {
             $token = kip_token_from_post();
             if ($token['symbol'] === '') {
@@ -676,6 +705,35 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
           <?php if (is_array($rpcTest)): ?>
             <p class="mt-3 text-sm <?= !empty($rpcTest['ok']) ? 'text-emerald-400' : 'text-red-400' ?>"><?= kip_h((string) $rpcTest['message']) ?></p>
+          <?php endif; ?>
+        </section>
+
+        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+          <?php $alchemyKey = kip_alchemy_key(); ?>
+          <h2 class="mb-2 text-lg font-semibold text-kip-gold">Transaction history indexer (Alchemy)</h2>
+          <p class="mb-4 text-sm text-kip-mute">Gives wallets complete history on Ethereum, BNB Chain, Base, Arbitrum, Optimism, Avalanche and Polygon. The key is stored only in <code>data/indexer.env</code> and is never sent to the app. Status:
+            <?= $alchemyKey === ''
+                ? '<span class="text-red-400">not configured</span>'
+                : '<span class="text-emerald-400">configured (…' . kip_h(substr($alchemyKey, -4)) . ')</span>' ?>
+          </p>
+          <form method="post" class="flex flex-col gap-3 md:flex-row md:items-center">
+            <input type="hidden" name="csrf" value="<?= $csrf ?>" />
+            <input type="hidden" name="action" value="save_indexer" />
+            <input type="password" name="alchemyKey" autocomplete="off" placeholder="Alchemy API key" class="flex-1 rounded-lg border border-kip-border bg-kip-bg px-3 py-2 font-mono text-white" />
+            <label class="flex items-center gap-2 text-sm text-kip-mute"><input type="checkbox" name="clearKey" /> Remove key</label>
+            <button class="w-fit rounded-lg bg-kip-gold px-4 py-2 font-semibold text-kip-ink">Save key</button>
+          </form>
+          <form method="post" class="mt-3">
+            <input type="hidden" name="csrf" value="<?= $csrf ?>" />
+            <input type="hidden" name="action" value="test_indexer" />
+            <button class="rounded-lg border border-kip-gold px-4 py-2 font-semibold text-kip-gold">Test all chains</button>
+          </form>
+          <?php if (is_array($indexerTest)): ?>
+            <ul class="mt-3 grid gap-1 font-mono text-sm">
+              <?php foreach ($indexerTest as $networkKey => $line): ?>
+                <li><span class="text-kip-mute"><?= kip_h($networkKey) ?>:</span> <?= kip_h($line) ?></li>
+              <?php endforeach; ?>
+            </ul>
           <?php endif; ?>
         </section>
 

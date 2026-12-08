@@ -7,6 +7,7 @@ require __DIR__ . '/rpc.php';
 require __DIR__ . '/invoices.php';
 require __DIR__ . '/gas.php';
 require __DIR__ . '/relay.php';
+require __DIR__ . '/history.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -90,6 +91,16 @@ try {
         $chainId = (int) ($_GET['chainId'] ?? 0);
         $tokenAddress = trim((string) ($_GET['tokenAddress'] ?? ''));
         kip_json(200, kip_relayer_capabilities($chainId, $tokenAddress));
+    }
+
+    if ($action === 'wallet_history') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            kip_json(405, ['ok' => false, 'error' => 'Method not allowed']);
+        }
+        kip_json(200, kip_wallet_history(
+            trim((string) ($_GET['network'] ?? '')),
+            trim((string) ($_GET['address'] ?? ''))
+        ));
     }
 
     if ($action === 'check_invoice') {

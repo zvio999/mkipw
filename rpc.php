@@ -14,7 +14,6 @@ function kip_rpc_urls(int $chainId = 56): array
         case 1:
             $urls = array_merge($customFor('ethereum'), [
                 'https://ethereum-rpc.publicnode.com',
-                'https://1rpc.io/eth',
                 'https://eth.drpc.org',
             ]);
             break;
@@ -49,7 +48,6 @@ function kip_rpc_urls(int $chainId = 56): array
         case 137:
             $urls = array_merge($customFor('polygon'), [
                 'https://polygon-bor-rpc.publicnode.com',
-                'https://1rpc.io/matic',
                 'https://polygon.drpc.org',
             ]);
             break;
