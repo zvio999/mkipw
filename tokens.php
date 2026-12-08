@@ -242,7 +242,7 @@ function kip_token_build_apt(): array
     return $rows;
 }
 
-function kip_scale_compact(string $bytes, int &$offset): int
+function kip_catalog_scale_compact(string $bytes, int &$offset): int
 {
     $first = ord($bytes[$offset]);
     $mode = $first & 3;
@@ -260,7 +260,7 @@ function kip_scale_compact(string $bytes, int &$offset): int
     return $value >> 2;
 }
 
-function kip_dot_rpc(string $method, array $params)
+function kip_catalog_dot_rpc(string $method, array $params)
 {
     $response = kip_token_http('https://polkadot-asset-hub-rpc.polkadot.io', [
         'jsonrpc' => '2.0',
@@ -279,7 +279,7 @@ function kip_token_build_dot(): array
     $keys = [];
     $start = null;
     do {
-        $page = (array) kip_dot_rpc('state_getKeysPaged', [KIP_DOT_ASSET_METADATA_PREFIX, 1000, $start]);
+        $page = (array) kip_catalog_dot_rpc('state_getKeysPaged', [KIP_DOT_ASSET_METADATA_PREFIX, 1000, $start]);
         $keys = array_merge($keys, $page);
         $start = $page === [] ? null : end($page);
     } while (count($page) === 1000);
@@ -287,7 +287,7 @@ function kip_token_build_dot(): array
     $verifiedIds = ['1984' => true, '1337' => true, '30' => true, '23' => true];
     $rows = [];
     foreach (array_chunk($keys, 200) as $chunk) {
-        $result = (array) kip_dot_rpc('state_queryStorageAt', [$chunk]);
+        $result = (array) kip_catalog_dot_rpc('state_queryStorageAt', [$chunk]);
         foreach ((array) ($result[0]['changes'] ?? []) as [$key, $value]) {
             if (!is_string($value) || strlen($value) < 40) {
                 continue;
@@ -295,10 +295,10 @@ function kip_token_build_dot(): array
             $assetId = (string) unpack('V', (string) hex2bin(substr($key, -8)))[1];
             $bytes = (string) hex2bin(substr($value, 2));
             $offset = 16;
-            $nameLen = kip_scale_compact($bytes, $offset);
+            $nameLen = kip_catalog_scale_compact($bytes, $offset);
             $name = substr($bytes, $offset, $nameLen);
             $offset += $nameLen;
-            $symbolLen = kip_scale_compact($bytes, $offset);
+            $symbolLen = kip_catalog_scale_compact($bytes, $offset);
             $symbol = substr($bytes, $offset, $symbolLen);
             $offset += $symbolLen;
             $decimals = ord($bytes[$offset] ?? "\0");
