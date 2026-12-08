@@ -75,7 +75,7 @@ function kip_save_alchemy_key(string $key): void
 
 function kip_history_rate_ok(): bool
 {
-    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $ip = kip_client_ip();
     if (!is_dir(KIP_HISTORY_CACHE_DIR)) {
         @mkdir(KIP_HISTORY_CACHE_DIR, 0750, true);
     }

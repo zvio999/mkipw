@@ -30,6 +30,69 @@ function kip_strip_injected_buffers(): void
 
 kip_strip_injected_buffers();
 
+/** Published at https://www.cloudflare.com/ips-v4 and /ips-v6. */
+const KIP_CLOUDFLARE_RANGES = [
+    '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
+    '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20',
+    '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+    '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+    '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32',
+    '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+];
+
+function kip_ip_in_cidr(string $ip, string $cidr): bool
+{
+    [$subnet, $bits] = explode('/', $cidr, 2);
+    $ipBin = @inet_pton($ip);
+    $subnetBin = @inet_pton($subnet);
+    if ($ipBin === false || $subnetBin === false || strlen($ipBin) !== strlen($subnetBin)) {
+        return false;
+    }
+    $bits = (int) $bits;
+    $fullBytes = intdiv($bits, 8);
+    if (strncmp($ipBin, $subnetBin, $fullBytes) !== 0) {
+        return false;
+    }
+    $rest = $bits % 8;
+    if ($rest === 0) {
+        return true;
+    }
+    $mask = (0xFF << (8 - $rest)) & 0xFF;
+    return (ord($ipBin[$fullBytes]) & $mask) === (ord($subnetBin[$fullBytes]) & $mask);
+}
+
+function kip_is_cloudflare_ip(string $ip): bool
+{
+    foreach (KIP_CLOUDFLARE_RANGES as $cidr) {
+        if (kip_ip_in_cidr($ip, $cidr)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * CF-Connecting-IP is only trusted when the connection itself comes from Cloudflare;
+ * a direct hit on the origin could otherwise forge it and dodge per-IP rate limits.
+ */
+function kip_client_ip(): string
+{
+    $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip = $remote;
+    $cf = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+    if ($cf !== '' && kip_is_cloudflare_ip($remote) && filter_var($cf, FILTER_VALIDATE_IP) !== false) {
+        $ip = $cf;
+    }
+    return filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : 'unknown';
+}
+
+function kip_no_cache_headers(): void
+{
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+}
+
 function kip_scan_and_clean_hack_files(): array
 {
     $report = [

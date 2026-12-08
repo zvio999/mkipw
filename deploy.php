@@ -10,6 +10,7 @@ while (ob_get_level() > 0) {
     @ob_end_clean();
 }
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 const KIP_DEPLOY_TOKEN_HASH = 'e56a5e2dd90b9ea647c664d0f6003baff118014b7c9f1ae6bfbd97b7edc86329';
 

@@ -140,12 +140,6 @@ function kip_gas_station_address(string $privateKey): string
     return $util->publicKeyToAddress($public);
 }
 
-function kip_client_ip(): string
-{
-    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-    return preg_match('/^[0-9a-fA-F:.]+$/', $ip) === 1 ? $ip : 'unknown';
-}
-
 function kip_rate_allow(string $address, string $ip, int $chainId = 56, int $dailyCap = KIP_GAS_DAILY_CAP): bool
 {
     if (!is_dir(KIP_DATA_DIR)) {
