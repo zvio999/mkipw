@@ -11,7 +11,7 @@ DirectoryIndex index.php
   php_value auto_append_file none
 </IfModule>
 
-<FilesMatch "^((lib|rpc|invoices|gas|gas_multi|relay|history)\.php|\.user\.ini)$">
+<FilesMatch "^((lib|rpc|invoices|gas|gas_multi|relay|history|tokens)\.php|\.user\.ini)$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
