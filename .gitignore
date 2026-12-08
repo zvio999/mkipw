@@ -4,7 +4,6 @@
 /data/gas-station.env
 /data/indexer.env
 /data/history-cache/
-/data/token-cache/
 /data/invoices.json
 /data/gas-limits.json
 /data/gas-chain-*.lock
