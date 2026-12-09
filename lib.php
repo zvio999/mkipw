@@ -194,13 +194,26 @@ function kip_managed_chains(): array
         'optimism' => 'OP Mainnet',
         'avalanche' => 'Avalanche C-Chain',
         'polygon' => 'Polygon',
+        'linea' => 'Linea',
+        'scroll' => 'Scroll',
+        'zksync' => 'zkSync Era',
+        'btc' => 'Bitcoin',
         'tron' => 'TRON (TRC-20)',
         'sol' => 'Solana (SPL)',
         'dot' => 'Polkadot (Asset Hub)',
         'near' => 'NEAR Protocol (NEP-141)',
         'ton' => 'TON (Jettons)',
         'apt' => 'Aptos',
+        'sui' => 'Sui',
     ];
+}
+
+/** Chains added after enabledChains was first saved; version 2 turns them on once. */
+const KIP_ENABLED_CHAINS_VERSION = 2;
+
+function kip_chains_added_in_v2(): array
+{
+    return ['linea', 'scroll', 'zksync', 'btc', 'sui'];
 }
 
 function kip_default_gas_sponsorship(): array
@@ -397,6 +410,7 @@ function kip_default_config(): array
             'sidePanelEnabled' => true,
             'web3ProviderEnabled' => true,
             'enabledChains' => $allChainKeys,
+            'enabledChainsVersion' => KIP_ENABLED_CHAINS_VERSION,
         ],
         'wallets' => [
             'merchantVaultAddress' => '',
@@ -569,7 +583,11 @@ function kip_public_config(array $config): array
 
     $enabledChains = $allChainKeys;
     if (isset($features['enabledChains']) && is_array($features['enabledChains'])) {
-        $filtered = array_values(array_intersect($allChainKeys, array_map('strval', $features['enabledChains'])));
+        $stored = array_map('strval', $features['enabledChains']);
+        if ((int) ($features['enabledChainsVersion'] ?? 1) < KIP_ENABLED_CHAINS_VERSION) {
+            $stored = array_merge($stored, kip_chains_added_in_v2());
+        }
+        $filtered = array_values(array_intersect($allChainKeys, $stored));
         if (!empty($filtered)) {
             $enabledChains = $filtered;
         }

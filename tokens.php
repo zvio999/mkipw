@@ -19,12 +19,15 @@ function kip_token_evm_platforms(): array
         'optimism' => 'optimistic-ethereum',
         'avalanche' => 'avalanche',
         'polygon' => 'polygon-pos',
+        'linea' => 'linea',
+        'scroll' => 'scroll',
+        'zksync' => 'zksync',
     ];
 }
 
 function kip_token_chains(): array
 {
-    return array_merge(array_keys(kip_token_evm_platforms()), ['tron', 'sol', 'dot', 'near', 'ton', 'apt']);
+    return array_merge(array_keys(kip_token_evm_platforms()), ['tron', 'sol', 'dot', 'near', 'ton', 'apt', 'sui']);
 }
 
 function kip_token_http(string $url, ?array $postJson = null, int $timeout = 25): array
@@ -242,6 +245,28 @@ function kip_token_build_apt(): array
     return $rows;
 }
 
+/** Sui coin types (0x<64 hex>::module::NAME); generics and native SUI are skipped. */
+function kip_token_build_sui(): array
+{
+    $list = kip_token_http('https://tokens.coingecko.com/sui/all.json');
+    $rows = [];
+    foreach ((array) ($list['tokens'] ?? []) as $t) {
+        $raw = trim((string) ($t['address'] ?? ''));
+        if (preg_match('/^0x([0-9a-fA-F]{1,64})::([A-Za-z_][A-Za-z0-9_]*)::([A-Za-z_][A-Za-z0-9_]*)$/', $raw, $m) !== 1) {
+            continue;
+        }
+        $address = '0x' . str_pad(strtolower($m[1]), 64, '0', STR_PAD_LEFT) . '::' . $m[2] . '::' . $m[3];
+        if ($address === '0x' . str_repeat('0', 63) . '2::sui::SUI') {
+            continue;
+        }
+        $row = kip_token_row($address, $t['symbol'] ?? '', $t['name'] ?? '', $t['decimals'] ?? 9, $t['logoURI'] ?? '', true);
+        if ($row !== null) {
+            $rows[] = $row;
+        }
+    }
+    return $rows;
+}
+
 function kip_catalog_scale_compact(string $bytes, int &$offset): int
 {
     $first = ord($bytes[$offset]);
@@ -335,6 +360,8 @@ function kip_token_build(string $chain): array
             return kip_token_build_apt();
         case 'dot':
             return kip_token_build_dot();
+        case 'sui':
+            return kip_token_build_sui();
     }
     throw new InvalidArgumentException('Unknown chain.');
 }

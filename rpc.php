@@ -51,6 +51,24 @@ function kip_rpc_urls(int $chainId = 56): array
                 'https://polygon.drpc.org',
             ]);
             break;
+        case 59144:
+            $urls = array_merge($customFor('linea'), [
+                'https://rpc.linea.build',
+                'https://linea-rpc.publicnode.com',
+            ]);
+            break;
+        case 534352:
+            $urls = array_merge($customFor('scroll'), [
+                'https://rpc.scroll.io',
+                'https://scroll-rpc.publicnode.com',
+            ]);
+            break;
+        case 324:
+            $urls = array_merge($customFor('zksync'), [
+                'https://mainnet.era.zksync.io',
+                'https://zksync.drpc.org',
+            ]);
+            break;
         case 56:
         default:
             $urls = array_merge(

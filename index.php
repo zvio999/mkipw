@@ -238,6 +238,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && kip_csrf_ok()) {
                 'sidePanelEnabled' => isset($_POST['sidePanelEnabled']),
                 'web3ProviderEnabled' => isset($_POST['web3ProviderEnabled']),
                 'enabledChains' => $enabledChains,
+                'enabledChainsVersion' => KIP_ENABLED_CHAINS_VERSION,
             ];
             kip_save_config($config);
             $flash = 'Feature flags and enabled networks saved.';
@@ -647,6 +648,8 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                   'polygon' => '0x…', 'tron' => 'T…', 'sol' => 'Solana address',
                   'dot' => 'Polkadot SS58 address', 'near' => 'account.near',
                   'ton' => 'UQ…', 'apt' => '0x… (64 hex)',
+                  'linea' => '0x…', 'scroll' => '0x…', 'zksync' => '0x…',
+                  'btc' => 'bc1… (fee paid in BTC; minimum 546 sats)', 'sui' => '0x… (64 hex)',
               ];
             ?>
             <?php foreach (kip_managed_chains() as $chainKey => $chainName): ?>
@@ -797,11 +800,11 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           $managedChains = kip_managed_chains();
           $chainRpcMap = (array) ($config['chainRpcUrls'] ?? []);
           $chainTokensMap = (array) ($config['chainTokens'] ?? []);
-          $enabledChainsList = (array) ($config['features']['enabledChains'] ?? array_keys($managedChains));
+          $enabledChainsList = (array) kip_public_config($config)['features']['enabledChains'];
         ?>
 
         <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
-          <h2 class="mb-2 text-lg font-semibold text-kip-gold">Multi-chain live tokens (all 13 networks)</h2>
+          <h2 class="mb-2 text-lg font-semibold text-kip-gold">Multi-chain live tokens (all 18 networks)</h2>
           <p class="mb-4 text-sm text-kip-mute">Push new default tokens or disable existing tokens on any chain instantly (0-second update on Chrome Extension &amp; Mobile without store review).</p>
           <?php if (!empty($chainTokensMap)): ?>
             <div class="mb-5 space-y-3">

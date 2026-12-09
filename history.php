@@ -20,6 +20,9 @@ function kip_history_networks(): array
         'optimism_mainnet' => 'opt-mainnet',
         'avalanche_mainnet' => 'avax-mainnet',
         'polygon_mainnet' => 'polygon-mainnet',
+        'linea_mainnet' => 'linea-mainnet',
+        'scroll_mainnet' => 'scroll-mainnet',
+        'zksync_mainnet' => 'zksync-mainnet',
     ];
 }
 
