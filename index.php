@@ -448,12 +448,12 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
 
           <?php $stationAddrs = kip_all_gas_station_addresses(); ?>
           <div class="mt-6 rounded-xl border border-kip-border bg-kip-bg p-4">
-            <h3 class="mb-1 text-sm font-semibold text-kip-gold">Wallet 1 Deposit Addresses (All 13 Chains)</h3>
+            <h3 class="mb-1 text-sm font-semibold text-kip-gold">Wallet 1 Deposit Addresses (All <?= count(kip_default_gas_sponsorship()) ?> Chains)</h3>
             <p class="mb-3 text-xs text-kip-mute">Each non-EVM chain uses its own protected key in <code>data/gas-station.env</code>. Fund a displayed address with that chain's native coin before enabling sponsorship.</p>
             <?php if (!empty($stationAddrs['configured'])): ?>
               <div class="grid gap-2 text-xs">
                 <div class="rounded-lg border border-kip-border px-3 py-2">
-                  <div class="text-kip-mute">7 EVM Chains — BNB Smart Chain (BNB), Ethereum (ETH), Base (ETH), Arbitrum (ETH), OP Mainnet (ETH), Avalanche (AVAX), Polygon (POL)</div>
+                  <div class="text-kip-mute">10 EVM Chains — BNB Smart Chain (BNB), Ethereum (ETH), Base (ETH), Arbitrum (ETH), OP Mainnet (ETH), Avalanche (AVAX), Polygon (POL), Linea (ETH), Scroll (ETH), zkSync Era (ETH)</div>
                   <div class="mt-0.5 select-all break-all font-mono text-white"><?= kip_h((string) $stationAddrs['evm']) ?></div>
                 </div>
                 <div class="rounded-lg border border-kip-border px-3 py-2">
@@ -485,6 +485,11 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                   <div class="text-kip-mute">Polkadot Asset Hub (DOT — sponsors Asset Hub USDT/USDC &amp; DOT transfers)</div>
                   <div class="mt-0.5 select-all break-all font-mono text-white"><?= kip_h((string) $stationAddrs['dot']) ?></div>
                   <?php if (!empty($stationAddrs['dotError'])): ?><div class="mt-1 text-amber-400"><?= kip_h((string) $stationAddrs['dotError']) ?></div><?php endif; ?>
+                </div>
+                <div class="rounded-lg border border-kip-border px-3 py-2">
+                  <div class="text-kip-mute">Sui (SUI — sponsors Sui coin &amp; token transfers)</div>
+                  <div class="mt-0.5 select-all break-all font-mono text-white"><?= kip_h((string) $stationAddrs['sui']) ?></div>
+                  <?php if (!empty($stationAddrs['suiError'])): ?><div class="mt-1 text-amber-400"><?= kip_h((string) $stationAddrs['suiError']) ?></div><?php endif; ?>
                 </div>
               </div>
             <?php else: ?>
@@ -568,12 +573,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </div>
           <?php
             $gasPolicies = kip_sanitize_gas_sponsorship($config['gasSponsorship'] ?? null);
-            $gasAddressKeys = [
-                'bep20' => 'evm', 'ethereum' => 'evm', 'base' => 'evm',
-                'arbitrum' => 'evm', 'optimism' => 'evm', 'avalanche' => 'evm',
-                'polygon' => 'evm', 'tron' => 'tron', 'sol' => 'sol',
-                'dot' => 'dot', 'near' => 'near', 'ton' => 'ton', 'apt' => 'apt',
-            ];
+            $gasAddressKeys = kip_gas_station_address_keys();
           ?>
           <div id="gas-health-grid" class="mb-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <?php foreach ($gasPolicies as $chainKey => $gasRow): ?>
@@ -603,7 +603,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
             <?php endforeach; ?>
           </div>
 
-          <p class="mb-4 text-sm text-kip-mute">Policy amounts below are in each chain's smallest unit (wei, sun, lamports, nano, octas, yocto, or plancks). Disabled chains never send funds.</p>
+          <p class="mb-4 text-sm text-kip-mute">Policy amounts below are in each chain's smallest unit (wei, sun, lamports, nano, octas, yocto, plancks, or MIST). Disabled chains never send funds.</p>
           <form method="post" class="space-y-3">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
             <input type="hidden" name="action" value="save_gas_sponsorship" />

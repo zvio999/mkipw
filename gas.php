@@ -87,6 +87,39 @@ function kip_evm_gas_chains(): array
             'minGasPriceWei' => '30000000000',     // 30 gwei
             'extraBufferWei' => '0',
         ],
+        59144 => [
+            'symbol' => 'ETH',
+            'mode' => 'dynamic',
+            'targetUnits' => '250000',
+            'minTopupWei' => '50000000000000',   // 0.00005 ETH
+            'maxTopupWei' => '300000000000000',  // 0.0003 ETH
+            'boostPct' => '120',
+            'minGasPriceWei' => '10000000',      // 0.01 gwei
+            'extraBufferWei' => '0',
+        ],
+        534352 => [
+            'symbol' => 'ETH',
+            'mode' => 'dynamic',
+            'targetUnits' => '250000',
+            'minTopupWei' => '60000000000000',   // 0.00006 ETH
+            'maxTopupWei' => '400000000000000',  // 0.0004 ETH
+            'boostPct' => '120',
+            'minGasPriceWei' => '1000000',       // 0.001 gwei
+            'extraBufferWei' => '10000000000000', // L1 data fee margin
+        ],
+        // zkSync Era meters gas differently: transfers use far more than 21000 units.
+        324 => [
+            'symbol' => 'ETH',
+            'mode' => 'dynamic',
+            'targetUnits' => '1000000',
+            'minTopupWei' => '50000000000000',   // 0.00005 ETH
+            'maxTopupWei' => '300000000000000',  // 0.0003 ETH
+            'boostPct' => '120',
+            'minGasPriceWei' => '20000000',      // 0.02 gwei
+            'extraBufferWei' => '0',
+            'estimateGas' => true,
+            'fallbackGasLimit' => '1000000',
+        ],
     ];
 }
 
@@ -200,8 +233,9 @@ function kip_gas_chain_key(int $chainId): ?string
     $map = [
         56 => 'bep20', 1 => 'ethereum', 8453 => 'base', 42161 => 'arbitrum',
         10 => 'optimism', 43114 => 'avalanche', 137 => 'polygon',
+        59144 => 'linea', 534352 => 'scroll', 324 => 'zksync',
         195 => 'tron', 501 => 'sol', -239 => 'ton', 1001 => 'apt',
-        397 => 'near', 354 => 'dot',
+        397 => 'near', 354 => 'dot', 784 => 'sui',
     ];
     return $map[$chainId] ?? null;
 }
@@ -327,7 +361,8 @@ function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $force
     }
 
     $gasLimitDec = '21000';
-    if ($chainId === 42161) {
+    if ($chainId === 42161 || !empty($spec['estimateGas'])) {
+        $fallbackGasLimit = (string) ($spec['fallbackGasLimit'] ?? '100000');
         try {
             $estHex = kip_rpc('eth_estimateGas', [[
                 'from' => $station,
@@ -341,10 +376,10 @@ function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $force
                     $gasLimitDec = $boostedEst;
                 }
             } else {
-                $gasLimitDec = '100000';
+                $gasLimitDec = $fallbackGasLimit;
             }
         } catch (Throwable $e) {
-            $gasLimitDec = '100000';
+            $gasLimitDec = $fallbackGasLimit;
         }
     }
 

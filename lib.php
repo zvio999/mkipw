@@ -226,12 +226,16 @@ function kip_default_gas_sponsorship(): array
         'optimism' => ['chainId' => 10, 'symbol' => 'ETH', 'enabled' => false, 'thresholdRaw' => '50000000000000', 'topupRaw' => '80000000000000', 'maxTopupRaw' => '400000000000000', 'dailyCap' => 20],
         'avalanche' => ['chainId' => 43114, 'symbol' => 'AVAX', 'enabled' => false, 'thresholdRaw' => '6000000000000000', 'topupRaw' => '8000000000000000', 'maxTopupRaw' => '40000000000000000', 'dailyCap' => 20],
         'polygon' => ['chainId' => 137, 'symbol' => 'POL', 'enabled' => false, 'thresholdRaw' => '40000000000000000', 'topupRaw' => '60000000000000000', 'maxTopupRaw' => '400000000000000000', 'dailyCap' => 20],
+        'linea' => ['chainId' => 59144, 'symbol' => 'ETH', 'enabled' => false, 'thresholdRaw' => '30000000000000', 'topupRaw' => '50000000000000', 'maxTopupRaw' => '300000000000000', 'dailyCap' => 20],
+        'scroll' => ['chainId' => 534352, 'symbol' => 'ETH', 'enabled' => false, 'thresholdRaw' => '30000000000000', 'topupRaw' => '60000000000000', 'maxTopupRaw' => '400000000000000', 'dailyCap' => 20],
+        'zksync' => ['chainId' => 324, 'symbol' => 'ETH', 'enabled' => false, 'thresholdRaw' => '30000000000000', 'topupRaw' => '50000000000000', 'maxTopupRaw' => '300000000000000', 'dailyCap' => 20],
         'tron' => ['chainId' => 195, 'symbol' => 'TRX', 'enabled' => false, 'thresholdRaw' => '15000000', 'topupRaw' => '16500000', 'maxTopupRaw' => '17000000', 'dailyCap' => 10],
         'sol' => ['chainId' => 501, 'symbol' => 'SOL', 'enabled' => false, 'thresholdRaw' => '5000000', 'topupRaw' => '6000000', 'maxTopupRaw' => '10000000', 'dailyCap' => 20],
         'ton' => ['chainId' => -239, 'symbol' => 'GRAM', 'enabled' => false, 'thresholdRaw' => '100000000', 'topupRaw' => '120000000', 'maxTopupRaw' => '200000000', 'dailyCap' => 20],
         'apt' => ['chainId' => 1001, 'symbol' => 'APT', 'enabled' => false, 'thresholdRaw' => '2000000', 'topupRaw' => '3000000', 'maxTopupRaw' => '5000000', 'dailyCap' => 20],
         'near' => ['chainId' => 397, 'symbol' => 'NEAR', 'enabled' => false, 'thresholdRaw' => '5000000000000000000000', 'topupRaw' => '8000000000000000000000', 'maxTopupRaw' => '15000000000000000000000', 'dailyCap' => 20],
         'dot' => ['chainId' => 354, 'symbol' => 'DOT', 'enabled' => false, 'thresholdRaw' => '200000000', 'topupRaw' => '300000000', 'maxTopupRaw' => '500000000', 'dailyCap' => 20],
+        'sui' => ['chainId' => 784, 'symbol' => 'SUI', 'enabled' => false, 'thresholdRaw' => '10000000', 'topupRaw' => '20000000', 'maxTopupRaw' => '50000000', 'dailyCap' => 20],
     ];
 }
 

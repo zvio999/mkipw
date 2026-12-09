@@ -11,7 +11,7 @@ const KIP_DOT_SYSTEM_ACCOUNT_PREFIX = '0x26aa394eea5630e07c48ae0c9558cef7b99d880
 
 function kip_non_evm_chain_ids(): array
 {
-    return [195, 501, -239, 1001, 397, 354];
+    return [195, 501, -239, 1001, 397, 354, 784];
 }
 
 function kip_http_json(string $url, ?array $postBody = null, array $extraHeaders = [], int $timeout = 12): array
@@ -151,6 +151,7 @@ function kip_non_evm_private_key_name(int $chainId): string
         1001 => 'GAS_STATION_APT_SEED',
         397 => 'GAS_STATION_NEAR_SEED',
         354 => 'GAS_STATION_DOT_SEED',
+        784 => 'GAS_STATION_SUI_SEED',
     ];
     if (!isset($names[$chainId])) {
         throw new InvalidArgumentException('No gas station key is defined for chainId ' . $chainId . '.');
@@ -493,6 +494,7 @@ function kip_all_gas_station_addresses(): array
         'apt' => ['GAS_STATION_APT_SEED', 'kip_apt_station_address'],
         'near' => ['GAS_STATION_NEAR_SEED', 'kip_near_station_address'],
         'dot' => ['GAS_STATION_DOT_SEED', 'kip_dot_station_address'],
+        'sui' => ['GAS_STATION_SUI_SEED', 'kip_sui_station_address'],
     ];
     foreach ($definitions as $key => [$envName, $derive]) {
         try {
@@ -510,7 +512,7 @@ function kip_gas_chain_decimals(string $chainKey): int
 {
     return match ($chainKey) {
         'tron' => 6,
-        'sol', 'ton' => 9,
+        'sol', 'ton', 'sui' => 9,
         'apt' => 8,
         'near' => 24,
         'dot' => 10,
@@ -539,17 +541,27 @@ function kip_format_gas_balance(string $raw, int $decimals, int $maxFraction = 1
     return $fraction === '' ? $whole : $whole . '.' . $fraction;
 }
 
+function kip_evm_gas_chain_keys(): array
+{
+    return ['bep20', 'ethereum', 'base', 'arbitrum', 'optimism', 'avalanche', 'polygon', 'linea', 'scroll', 'zksync'];
+}
+
+/** Which station address (see kip_all_gas_station_addresses) funds each policy chain. */
+function kip_gas_station_address_keys(): array
+{
+    $keys = array_fill_keys(kip_evm_gas_chain_keys(), 'evm');
+    foreach (['tron', 'sol', 'ton', 'apt', 'near', 'dot', 'sui'] as $chain) {
+        $keys[$chain] = $chain;
+    }
+    return $keys;
+}
+
 function kip_gas_station_health(?string $onlyChain = null): array
 {
     $policies = kip_sanitize_gas_sponsorship(kip_load_config()['gasSponsorship'] ?? null);
     $addresses = kip_all_gas_station_addresses();
-    $evmKeys = ['bep20', 'ethereum', 'base', 'arbitrum', 'optimism', 'avalanche', 'polygon'];
-    $addressKey = [
-        'bep20' => 'evm', 'ethereum' => 'evm', 'base' => 'evm', 'arbitrum' => 'evm',
-        'optimism' => 'evm', 'avalanche' => 'evm', 'polygon' => 'evm',
-        'tron' => 'tron', 'sol' => 'sol', 'ton' => 'ton', 'apt' => 'apt',
-        'near' => 'near', 'dot' => 'dot',
-    ];
+    $evmKeys = kip_evm_gas_chain_keys();
+    $addressKey = kip_gas_station_address_keys();
     $out = [];
     foreach ($policies as $chainKey => $policy) {
         if ($onlyChain !== null && $onlyChain !== '' && $onlyChain !== $chainKey) {
@@ -594,6 +606,8 @@ function kip_gas_station_health(?string $onlyChain = null): array
                 } elseif ($chainKey === 'dot') {
                     $pub = kip_dot_decode_ss58($addr);
                     $row['balanceRaw'] = $pub === null ? '0' : kip_dot_account_info($pub)['free'];
+                } elseif ($chainKey === 'sui') {
+                    $row['balanceRaw'] = kip_sui_balance_mist($addr);
                 }
                 $balanceRaw = (string) ($row['balanceRaw'] ?? '0');
                 $row['balance'] = kip_format_gas_balance($balanceRaw, (int) $row['decimals']);
@@ -647,6 +661,25 @@ function kip_gas_signer_self_test(): array
     $ton = kip_ton_parse_address(kip_ton_station_address($seedHex));
     $assert('ton-address', is_array($ton) && strlen($ton['hash']) === 32);
     $assert('polkadot-address', kip_dot_decode_ss58(kip_dot_station_address($seedHex)) === $pub);
+    $assert('sui-address', kip_sui_station_address($seedHex) === KIP_SUI_ADDRESS_FIXTURE);
+    $suiTx = kip_sui_transfer_bytes(
+        kip_sui_station_address($seedHex),
+        '0x2',
+        '20000000',
+        [['objectId' => '0x5', 'version' => '7', 'digest' => kip_base58_encode(str_repeat("\x09", 32))]],
+        '750',
+        KIP_SUI_GAS_BUDGET_MIST
+    );
+    $assert('sui-bcs', hash('sha256', $suiTx) === KIP_SUI_BCS_FIXTURE_SHA256);
+    $suiSig = base64_decode(kip_sui_sign($suiTx, $seed), true);
+    $assert('sui-signature-shape', is_string($suiSig) && strlen($suiSig) === 97 && $suiSig[0] === "\x00");
+    if (function_exists('sodium_crypto_sign_verify_detached')) {
+        $assert('sui-signature-verify', sodium_crypto_sign_verify_detached(
+            substr($suiSig, 1, 64),
+            kip_blake2b("\x00\x00\x00" . $suiTx, 32),
+            $pub
+        ));
+    }
     $tron = kip_base58_decode(kip_tron_station_address($seedHex));
     $assert('tron-address', is_string($tron) && strlen($tron) === 25 && ord($tron[0]) === 0x41);
 
@@ -1025,6 +1058,8 @@ function kip_request_non_evm_gas(string $userAddress, int $chainId, bool $forceT
             return kip_request_near_gas($userAddress, $forceTopup, $privateKey, $policy);
         case 354:
             return kip_request_dot_gas($userAddress, $forceTopup, $privateKey, $policy);
+        case 784:
+            return kip_request_sui_gas($userAddress, $forceTopup, $privateKey, $policy);
         default:
             throw new InvalidArgumentException('Unsupported chainId ' . $chainId . ' for gas sponsorship.');
     }
@@ -1744,6 +1779,231 @@ function kip_request_dot_gas(string $userAddress, bool $forceTopup, string $priv
         'gasTxHash' => $hash,
         'amountRaw' => $topupPlancks,
         'nativeSymbol' => 'DOT',
+        'gasStationAddress' => $station,
+    ];
+}
+
+// ---------- Sui (GraphQL; public JSON-RPC was switched off in 2026) ----------
+
+const KIP_SUI_COIN_TYPE = '0x2::sui::SUI';
+const KIP_SUI_GAS_BUDGET_MIST = '10000000'; // cap only; Sui charges the actual cost
+const KIP_SUI_MAX_GAS_COINS = 20;
+// sha256 of the self-test transfer as built by the app's buildSuiTransferBytes.
+const KIP_SUI_BCS_FIXTURE_SHA256 = 'c70d030bb9aeb57cd6a5d7444de0ea889c42a8e78fd20537725d42827f3cedd0';
+const KIP_SUI_ADDRESS_FIXTURE = '0x29dfbf688abce7ab43bb8e70cae158ae961196e721440f515482f8ba1684390f';
+
+function kip_sui_station_address(string $privateKey): string
+{
+    $pub = kip_ed25519_pubkey(hex2bin($privateKey));
+    return '0x' . bin2hex(kip_blake2b("\x00" . $pub, 32));
+}
+
+function kip_sui_normalize_address(string $address): ?string
+{
+    $clean = strtolower(preg_replace('/^0x/i', '', trim($address)) ?? '');
+    if ($clean === '' || strlen($clean) > 64 || preg_match('/^[a-f0-9]+$/', $clean) !== 1) {
+        return null;
+    }
+    return '0x' . str_pad($clean, 64, '0', STR_PAD_LEFT);
+}
+
+function kip_sui_gql(string $query, array $variables = []): array
+{
+    $urls = kip_chain_endpoints('sui', ['https://graphql.mainnet.sui.io/graphql']);
+    $lastErr = 'Sui network did not respond.';
+    foreach ($urls as $url) {
+        try {
+            $res = kip_http_json($url, ['query' => $query, 'variables' => (object) $variables], [], 20);
+            $json = $res['json'];
+            if (!is_array($json)) {
+                $lastErr = 'Sui GraphQL HTTP ' . $res['status'];
+                continue;
+            }
+            if (!empty($json['errors'])) {
+                $lastErr = (string) ($json['errors'][0]['message'] ?? 'Sui GraphQL error.');
+                continue;
+            }
+            if (isset($json['data']) && is_array($json['data'])) {
+                return $json['data'];
+            }
+            $lastErr = 'Sui GraphQL returned no data.';
+        } catch (Throwable $e) {
+            $lastErr = $e->getMessage();
+        }
+    }
+    throw new RuntimeException($lastErr);
+}
+
+function kip_sui_balance_mist(string $address): string
+{
+    $data = kip_sui_gql(
+        'query($a:SuiAddress!,$t:String!){address(address:$a){balance(coinType:$t){totalBalance}}}',
+        ['a' => $address, 't' => KIP_SUI_COIN_TYPE]
+    );
+    $total = (string) ($data['address']['balance']['totalBalance'] ?? '0');
+    return preg_match('/^\d+$/', $total) === 1 ? $total : '0';
+}
+
+/** SUI coin objects, largest first. */
+function kip_sui_owned_coins(string $owner): array
+{
+    $data = kip_sui_gql(
+        'query($a:SuiAddress!,$t:String!){address(address:$a){objects(first:50,filter:{type:$t}){nodes{address version digest contents{json}}}}}',
+        ['a' => $owner, 't' => '0x2::coin::Coin<' . KIP_SUI_COIN_TYPE . '>']
+    );
+    $coins = [];
+    foreach ((array) ($data['address']['objects']['nodes'] ?? []) as $node) {
+        $balance = (string) ($node['contents']['json']['balance'] ?? '0');
+        if (!is_string($node['address'] ?? null) || !is_string($node['digest'] ?? null)) {
+            continue;
+        }
+        $coins[] = [
+            'objectId' => (string) $node['address'],
+            'version' => (string) $node['version'],
+            'digest' => (string) $node['digest'],
+            'balance' => preg_match('/^\d+$/', $balance) === 1 ? $balance : '0',
+        ];
+    }
+    usort($coins, static fn(array $a, array $b): int => kip_dec_cmp($b['balance'], $a['balance']));
+    return $coins;
+}
+
+function kip_bcs_uleb(int $value): string
+{
+    $out = '';
+    do {
+        $byte = $value & 0x7f;
+        $value >>= 7;
+        if ($value !== 0) {
+            $byte |= 0x80;
+        }
+        $out .= chr($byte);
+    } while ($value !== 0);
+    return $out;
+}
+
+function kip_bcs_address(string $address): string
+{
+    $hex = str_pad(strtolower(preg_replace('/^0x/i', '', $address) ?? ''), 64, '0', STR_PAD_LEFT);
+    $bin = hex2bin($hex);
+    if ($bin === false || strlen($bin) !== 32) {
+        throw new InvalidArgumentException('Invalid Sui address.');
+    }
+    return $bin;
+}
+
+function kip_bcs_object_ref(array $coin): string
+{
+    $digest = kip_base58_decode($coin['digest']);
+    if (!is_string($digest) || strlen($digest) !== 32) {
+        throw new RuntimeException('Invalid Sui object digest.');
+    }
+    return kip_bcs_address($coin['objectId']) . kip_u64_le($coin['version']) . kip_bcs_uleb(32) . $digest;
+}
+
+/**
+ * TransactionData::V1 that splits `amount` MIST off the gas coin and sends it to
+ * `recipient`; same layout as the app's buildSuiTransferBytes for native SUI.
+ */
+function kip_sui_transfer_bytes(
+    string $sender,
+    string $recipient,
+    string $amountMist,
+    array $gasCoins,
+    string $gasPrice,
+    string $gasBudget
+): string {
+    $bytes = "\x00\x00"; // TransactionData::V1, ProgrammableTransaction
+    $bytes .= kip_bcs_uleb(2);
+    $bytes .= "\x00" . kip_bcs_uleb(8) . kip_u64_le($amountMist);   // Pure(u64)
+    $bytes .= "\x00" . kip_bcs_uleb(32) . kip_bcs_address($recipient); // Pure(address)
+    $bytes .= kip_bcs_uleb(2);
+    $bytes .= "\x02" . "\x00" . kip_bcs_uleb(1) . "\x01" . pack('v', 0);       // SplitCoins(GasCoin, [Input 0])
+    $bytes .= "\x01" . kip_bcs_uleb(1) . "\x03" . pack('v', 0) . pack('v', 0)  // TransferObjects([Result 0.0],
+        . "\x01" . pack('v', 1);                                               //   Input 1)
+    $bytes .= kip_bcs_address($sender);
+    $bytes .= kip_bcs_uleb(count($gasCoins));
+    foreach ($gasCoins as $coin) {
+        $bytes .= kip_bcs_object_ref($coin);
+    }
+    $bytes .= kip_bcs_address($sender);
+    $bytes .= kip_u64_le($gasPrice) . kip_u64_le($gasBudget);
+    $bytes .= "\x00"; // TransactionExpiration::None
+    return $bytes;
+}
+
+/** Serialized Ed25519 signature (flag || sig || pubkey) over the TransactionData intent. */
+function kip_sui_sign(string $txBytes, string $seed32): string
+{
+    $digest = kip_blake2b("\x00\x00\x00" . $txBytes, 32);
+    return base64_encode("\x00" . kip_ed25519_sign($digest, $seed32) . kip_ed25519_pubkey($seed32));
+}
+
+function kip_request_sui_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+{
+    $recipient = kip_sui_normalize_address($userAddress);
+    if ($recipient === null) {
+        throw new InvalidArgumentException('userAddress is not a valid Sui 0x address.');
+    }
+    $seed = hex2bin($privateKey);
+    if ($seed === false) {
+        throw new RuntimeException('Invalid Sui gas station seed.');
+    }
+    $station = kip_sui_station_address($privateKey);
+    if ($recipient === $station) {
+        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SUI', 'gasStationAddress' => $station];
+    }
+
+    $userMist = kip_sui_balance_mist($recipient);
+    if (!$forceTopup && kip_dec_cmp($userMist, $policy['thresholdRaw']) >= 0) {
+        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SUI', 'gasStationAddress' => $station];
+    }
+    $target = kip_dec_cmp($policy['topupRaw'], $policy['maxTopupRaw']) <= 0 ? $policy['topupRaw'] : $policy['maxTopupRaw'];
+    $topupMist = kip_dec_cmp($userMist, $target) < 0 ? kip_dec_sub($target, $userMist) : '1';
+
+    $needed = kip_dec_add($topupMist, KIP_SUI_GAS_BUDGET_MIST);
+    $coins = [];
+    $covered = '0';
+    foreach (kip_sui_owned_coins($station) as $coin) {
+        if (count($coins) >= KIP_SUI_MAX_GAS_COINS || kip_dec_cmp($covered, $needed) >= 0) {
+            break;
+        }
+        $coins[] = $coin;
+        $covered = kip_dec_add($covered, $coin['balance']);
+    }
+    if (kip_dec_cmp($covered, $needed) < 0) {
+        throw new RuntimeException(
+            'Gas station wallet (' . $station . ') has insufficient SUI. Fund it with SUI to sponsor Sui fees.'
+        );
+    }
+    if (!kip_rate_allow($recipient, kip_client_ip(), 784, (int) $policy['dailyCap'])) {
+        throw new InvalidArgumentException('Gas top-up limit reached for this Sui address today.');
+    }
+
+    $epoch = kip_sui_gql('{epoch{referenceGasPrice}}');
+    $gasPrice = (string) ($epoch['epoch']['referenceGasPrice'] ?? '');
+    if (preg_match('/^\d+$/', $gasPrice) !== 1) {
+        throw new RuntimeException('Could not read the Sui reference gas price.');
+    }
+
+    $txBytes = kip_sui_transfer_bytes($station, $recipient, $topupMist, $coins, $gasPrice, KIP_SUI_GAS_BUDGET_MIST);
+    $result = kip_sui_gql(
+        'mutation($tx:Base64!,$sigs:[Base64!]!){executeTransaction(transactionDataBcs:$tx,signatures:$sigs){effects{digest status executionError{message}}}}',
+        ['tx' => base64_encode($txBytes), 'sigs' => [kip_sui_sign($txBytes, $seed)]]
+    );
+    $effects = $result['executeTransaction']['effects'] ?? null;
+    if (!is_array($effects) || ($effects['status'] ?? '') !== 'SUCCESS') {
+        throw new RuntimeException(
+            'Sui gas top-up was rejected by the network' .
+            (is_array($effects) && !empty($effects['executionError']['message']) ? ': ' . $effects['executionError']['message'] : '.')
+        );
+    }
+
+    return [
+        'ok' => true,
+        'gasTxHash' => (string) $effects['digest'],
+        'amountRaw' => $topupMist,
+        'nativeSymbol' => 'SUI',
         'gasStationAddress' => $station,
     ];
 }

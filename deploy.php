@@ -156,6 +156,7 @@ function kip_generate_missing_gas_keys(string $mkipwDir): array
         'GAS_STATION_APT_SEED',
         'GAS_STATION_NEAR_SEED',
         'GAS_STATION_DOT_SEED',
+        'GAS_STATION_SUI_SEED',
     ];
     $raw = is_file($path) ? (string) file_get_contents($path) : '';
     $missing = [];
