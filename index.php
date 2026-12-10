@@ -373,6 +373,21 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
     .gas-flip-front { height: 100%; }
     .gas-flip-back { position: absolute; inset: 0; transform: rotateY(180deg); }
     .gas-qr svg { display: block; width: auto; height: 100%; max-height: 180px; aspect-ratio: 1; border-radius: 0.5rem; }
+    .gas-flip[data-chain="tron"] { --gas-accent: #FF3B3F; }
+    .gas-flip[data-chain="sol"] { --gas-accent: #9945FF; }
+    .gas-flip[data-chain="ton"] { --gas-accent: #0098EA; }
+    .gas-flip[data-chain="apt"] { --gas-accent: #2DD8A3; }
+    .gas-flip[data-chain="near"] { --gas-accent: #00EC97; }
+    .gas-flip[data-chain="dot"] { --gas-accent: #E6007A; }
+    .gas-flip[data-chain="sui"] { --gas-accent: #4DA2FF; }
+    .gas-flip { --gas-accent-soft: color-mix(in srgb, var(--gas-accent) 14%, transparent); }
+    .gas-flip[data-chain="tron"] .gas-flip-face, .gas-flip[data-chain="sol"] .gas-flip-face, .gas-flip[data-chain="ton"] .gas-flip-face, .gas-flip[data-chain="apt"] .gas-flip-face, .gas-flip[data-chain="near"] .gas-flip-face, .gas-flip[data-chain="dot"] .gas-flip-face, .gas-flip[data-chain="sui"] .gas-flip-face {
+      border-color: color-mix(in srgb, var(--gas-accent) 55%, transparent);
+      background-image: linear-gradient(160deg, var(--gas-accent-soft), transparent 55%);
+    }
+    .gas-flip[data-chain="sol"] .gas-flip-face { background-image: linear-gradient(160deg, color-mix(in srgb, #9945FF 16%, transparent), color-mix(in srgb, #14F195 6%, transparent) 45%, transparent 70%); }
+    .gas-flip[data-chain] .gas-flip-front > div:first-child .font-semibold,
+    .gas-flip[data-chain] .gas-flip-back > div:first-child { color: var(--gas-accent, #ffffff); }
     @media (prefers-reduced-motion: reduce) { .gas-flip-inner { transition: none; } }
   </style>
 </head>
