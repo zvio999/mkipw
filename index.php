@@ -363,6 +363,18 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
       }
     }
   </script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz" crossorigin="anonymous" defer></script>
+  <style>
+    .gas-flip { perspective: 1200px; cursor: pointer; border-radius: 0.75rem; }
+    .gas-flip:focus-visible { outline: 2px solid #F3BA2F; outline-offset: 2px; }
+    .gas-flip-inner { position: relative; height: 100%; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1); }
+    .gas-flip.is-flipped .gas-flip-inner { transform: rotateY(180deg); }
+    .gas-flip-face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+    .gas-flip-front { height: 100%; }
+    .gas-flip-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+    .gas-qr svg { display: block; width: auto; height: 100%; max-height: 180px; aspect-ratio: 1; border-radius: 0.5rem; }
+    @media (prefers-reduced-motion: reduce) { .gas-flip-inner { transition: none; } }
+  </style>
 </head>
 <body class="min-h-screen bg-kip-bg text-slate-100">
   <div class="mx-auto max-w-6xl px-4 py-8">
@@ -583,7 +595,9 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                     ? (string) $stationAddrs[$addressKey]
                     : '';
               ?>
-              <article class="gas-health-card rounded-xl border border-kip-border bg-kip-bg p-4" data-chain="<?= kip_h($chainKey) ?>">
+              <article class="gas-health-card gas-flip" data-chain="<?= kip_h($chainKey) ?>" tabindex="0" role="button" aria-pressed="false" aria-label="Show deposit QR code for <?= kip_h(kip_managed_chains()[$chainKey] ?? $chainKey) ?>">
+               <div class="gas-flip-inner">
+               <div class="gas-flip-face gas-flip-front rounded-xl border border-kip-border bg-kip-bg p-4">
                 <div class="mb-3 flex items-start justify-between gap-3">
                   <div>
                     <div class="font-semibold text-white"><?= kip_h(kip_managed_chains()[$chainKey] ?? $chainKey) ?></div>
@@ -599,6 +613,15 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                   <button type="button" data-copy-address class="mt-2 rounded border border-kip-border px-2 py-1 text-xs text-kip-gold" <?= $fundingAddress === '' ? 'disabled' : '' ?>>Copy address</button>
                 </div>
                 <div class="gas-health-error mt-2 hidden text-xs text-red-300"></div>
+                <div class="mt-2 text-[10px] text-kip-mute">Tap card for QR code</div>
+               </div>
+               <div class="gas-flip-face gas-flip-back flex flex-col items-center justify-center gap-2 rounded-xl border border-kip-gold/60 bg-kip-bg p-4 text-center" aria-hidden="true">
+                <div class="text-sm font-semibold text-white"><?= kip_h(kip_managed_chains()[$chainKey] ?? $chainKey) ?> · <?= kip_h((string) $gasRow['symbol']) ?></div>
+                <div class="gas-qr flex min-h-0 flex-1 items-center justify-center"></div>
+                <div class="gas-qr-address break-all font-mono text-[10px] text-kip-mute"></div>
+                <div class="text-[10px] text-kip-gold">Tap to flip back</div>
+               </div>
+               </div>
               </article>
             <?php endforeach; ?>
           </div>
@@ -1041,6 +1064,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           addressBox.textContent = row.address || 'Not configured';
           const copyButton = card.querySelector('[data-copy-address]');
           copyButton.disabled = !row.address;
+          if (card.classList.contains('is-flipped')) renderQr(card);
           setStatus(card, row.status);
           if (row.error) {
             errorBox.textContent = row.error;
@@ -1078,9 +1102,59 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
         }
       };
 
+      const renderQr = (card) => {
+        const address = card.querySelector('.gas-health-address').textContent.trim();
+        const box = card.querySelector('.gas-qr');
+        const label = card.querySelector('.gas-qr-address');
+        const configured = address && address !== 'Not configured';
+        if (box.dataset.qrFor === address) return;
+        box.dataset.qrFor = address;
+        label.textContent = configured ? address : '';
+        if (!configured) {
+          box.textContent = 'Deposit address not configured';
+          return;
+        }
+        if (typeof window.qrcode !== 'function') {
+          box.dataset.qrFor = '';
+          box.textContent = 'QR code unavailable. Copy the address instead.';
+          return;
+        }
+        const qr = window.qrcode(0, 'M');
+        qr.addData(address);
+        qr.make();
+        box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
+        const svg = box.querySelector('svg');
+        svg?.setAttribute('role', 'img');
+        svg?.setAttribute('aria-label', `QR code for ${address}`);
+        svg?.querySelector('rect')?.setAttribute('fill', '#ffffff');
+      };
+
+      const toggleFlip = (card) => {
+        const flipped = !card.classList.contains('is-flipped');
+        if (flipped) renderQr(card);
+        card.classList.toggle('is-flipped', flipped);
+        card.setAttribute('aria-pressed', String(flipped));
+        card.querySelector('.gas-flip-front').setAttribute('aria-hidden', String(flipped));
+        card.querySelector('.gas-flip-back').setAttribute('aria-hidden', String(!flipped));
+      };
+
+      grid.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const card = event.target.closest('.gas-flip');
+        if (!card || event.target !== card) return;
+        event.preventDefault();
+        toggleFlip(card);
+      });
+
       grid.addEventListener('click', async (event) => {
         const button = event.target.closest('[data-copy-address]');
-        if (!button || button.disabled) return;
+        if (!button) {
+          const card = event.target.closest('.gas-flip');
+          const selecting = String(window.getSelection?.() || '').length > 0;
+          if (card && !selecting && !event.target.closest('button, a, input')) toggleFlip(card);
+          return;
+        }
+        if (button.disabled) return;
         const address = button.closest('[data-chain]').querySelector('.gas-health-address').textContent.trim();
         if (!address || address === 'Not configured') return;
         try {
