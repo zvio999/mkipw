@@ -198,6 +198,8 @@ function kip_managed_chains(): array
         'scroll' => 'Scroll',
         'zksync' => 'zkSync Era',
         'btc' => 'Bitcoin',
+        'ltc' => 'Litecoin',
+        'bch' => 'Bitcoin Cash',
         'tron' => 'TRON (TRC-20)',
         'sol' => 'Solana (SPL)',
         'dot' => 'Polkadot (Asset Hub)',
@@ -208,12 +210,22 @@ function kip_managed_chains(): array
     ];
 }
 
-/** Chains added after enabledChains was first saved; version 2 turns them on once. */
-const KIP_ENABLED_CHAINS_VERSION = 2;
+/** Chains added after enabledChains was first saved; each version turns its new chains on once. */
+const KIP_ENABLED_CHAINS_VERSION = 3;
 
-function kip_chains_added_in_v2(): array
+function kip_chains_added_since(int $version): array
 {
-    return ['linea', 'scroll', 'zksync', 'btc', 'sui'];
+    $added = [
+        2 => ['linea', 'scroll', 'zksync', 'btc', 'sui'],
+        3 => ['ltc', 'bch'],
+    ];
+    $chains = [];
+    foreach ($added as $addedIn => $list) {
+        if ($version < $addedIn) {
+            $chains = array_merge($chains, $list);
+        }
+    }
+    return $chains;
 }
 
 function kip_default_gas_sponsorship(): array
@@ -588,9 +600,7 @@ function kip_public_config(array $config): array
     $enabledChains = $allChainKeys;
     if (isset($features['enabledChains']) && is_array($features['enabledChains'])) {
         $stored = array_map('strval', $features['enabledChains']);
-        if ((int) ($features['enabledChainsVersion'] ?? 1) < KIP_ENABLED_CHAINS_VERSION) {
-            $stored = array_merge($stored, kip_chains_added_in_v2());
-        }
+        $stored = array_merge($stored, kip_chains_added_since((int) ($features['enabledChainsVersion'] ?? 1)));
         $filtered = array_values(array_intersect($allChainKeys, $stored));
         if (!empty($filtered)) {
             $enabledChains = $filtered;

@@ -688,6 +688,8 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                   'ton' => 'UQ…', 'apt' => '0x… (64 hex)',
                   'linea' => '0x…', 'scroll' => '0x…', 'zksync' => '0x…',
                   'btc' => 'bc1… (fee paid in BTC; minimum 546 sats)', 'sui' => '0x… (64 hex)',
+                  'ltc' => 'ltc1… (fee paid in LTC; minimum 5460 sats)',
+                  'bch' => 'bitcoincash:q… (fee paid in BCH; minimum 546 sats)',
               ];
             ?>
             <?php foreach (kip_managed_chains() as $chainKey => $chainName): ?>
