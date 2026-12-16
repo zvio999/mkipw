@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+if (!defined('KIP_DATA_DIR')) {
+    http_response_code(403);
+    exit;
+}
+
 const KIP_GAS_PRICES_CACHE = KIP_DATA_DIR . '/gas-prices.json';
 const KIP_GAS_QUOTE_LIMITS = KIP_DATA_DIR . '/gas-quote-limits.json';
 const KIP_GAS_PRICE_FRESH_SECONDS = 120;
