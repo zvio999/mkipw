@@ -641,32 +641,58 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
             <?php endforeach; ?>
           </div>
 
-          <p class="mb-4 text-sm text-kip-mute">Policy amounts below are in each chain's smallest unit (wei, sun, lamports, nano, octas, yocto, plancks, or MIST). Disabled chains never send funds.</p>
+          <p class="mb-2 text-sm text-kip-mute">Policy amounts below are in each chain's smallest unit (wei, sun, lamports, nano, octas, yocto, plancks, or MIST). Disabled chains never send funds.</p>
+          <p class="mb-4 text-sm text-kip-mute"><span class="text-white">Dynamic (1-Tx Exact)</span> estimates the fee of one token transfer right now, adds the safety buffer, subtracts the gas the wallet already holds, and sends only that deficit. Maximum top-up and Max USD are hard caps: if the fee is above them, nothing is sent. Low-balance threshold and Target top-up apply only in <span class="text-white">Fixed Target</span> mode. App versions that predate exact-fee requests are topped up to the balance they still wait for.</p>
+          <div class="mb-3 flex flex-wrap items-center gap-2 text-xs text-kip-mute">
+            <span>Set every chain to:</span>
+            <button type="button" data-gas-mode-all="dynamic" class="rounded border border-kip-gold px-2 py-1 text-kip-gold">Dynamic (1-Tx Exact)</button>
+            <button type="button" data-gas-mode-all="fixed" class="rounded border border-kip-border px-2 py-1 text-white">Fixed Target</button>
+            <span>then save.</span>
+          </div>
+          <label class="mb-3 block text-xs text-kip-mute">Live quote wallet (optional; leave empty to quote an empty wallet). Quotes use the saved settings.
+            <input id="gas-quote-address" autocomplete="off" spellcheck="false" placeholder="Wallet address on the chain you quote" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white md:w-[32rem]" />
+          </label>
           <form method="post" class="space-y-3">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
             <input type="hidden" name="action" value="save_gas_sponsorship" />
             <?php foreach ($gasPolicies as $chainKey => $gasRow): ?>
-              <div class="grid gap-3 rounded-xl border border-kip-border bg-kip-bg p-3 md:grid-cols-6">
-                <label class="flex items-center gap-2 text-sm text-white">
-                  <input type="checkbox" name="gas[<?= kip_h($chainKey) ?>][enabled]" class="h-5 w-5 accent-kip-gold" <?= !empty($gasRow['enabled']) ? 'checked' : '' ?> />
-                  <span><?= kip_h(kip_managed_chains()[$chainKey] ?? $chainKey) ?><br><span class="text-xs text-kip-mute"><?= kip_h((string) $gasRow['symbol']) ?></span></span>
-                </label>
-                <label class="text-xs text-kip-mute">Low-balance threshold
-                  <input name="gas[<?= kip_h($chainKey) ?>][thresholdRaw]" value="<?= kip_h((string) $gasRow['thresholdRaw']) ?>" inputmode="numeric" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white" />
-                </label>
-                <label class="text-xs text-kip-mute">Target top-up
-                  <input name="gas[<?= kip_h($chainKey) ?>][topupRaw]" value="<?= kip_h((string) $gasRow['topupRaw']) ?>" inputmode="numeric" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white" />
-                </label>
-                <label class="text-xs text-kip-mute">Maximum top-up
-                  <input name="gas[<?= kip_h($chainKey) ?>][maxTopupRaw]" value="<?= kip_h((string) $gasRow['maxTopupRaw']) ?>" inputmode="numeric" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white" />
-                </label>
-                <label class="text-xs text-kip-mute">Daily cap
-                  <input type="number" min="1" max="100" name="gas[<?= kip_h($chainKey) ?>][dailyCap]" value="<?= (int) $gasRow['dailyCap'] ?>" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 text-white" />
-                </label>
-                <div class="self-end pb-2 text-xs text-kip-mute">
-                  <div>Chain ID <?= (int) $gasRow['chainId'] ?></div>
-                  <button type="button" data-refresh-gas-chain="<?= kip_h($chainKey) ?>" class="text-kip-gold underline">Refresh live card</button>
+              <?php $isFixed = ($gasRow['mode'] ?? 'dynamic') === 'fixed'; ?>
+              <div class="gas-policy-row rounded-xl border border-kip-border bg-kip-bg p-3" data-gas-policy="<?= kip_h($chainKey) ?>" data-chain-id="<?= (int) $gasRow['chainId'] ?>">
+                <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-[1.2fr_1.6fr_repeat(6,minmax(0,1fr))_auto]">
+                  <label class="flex items-center gap-2 text-sm text-white">
+                    <input type="checkbox" name="gas[<?= kip_h($chainKey) ?>][enabled]" class="h-5 w-5 accent-kip-gold" <?= !empty($gasRow['enabled']) ? 'checked' : '' ?> />
+                    <span><?= kip_h(kip_managed_chains()[$chainKey] ?? $chainKey) ?><br><span class="text-xs text-kip-mute"><?= kip_h((string) $gasRow['symbol']) ?> · Chain ID <?= (int) $gasRow['chainId'] ?></span></span>
+                  </label>
+                  <label class="text-xs text-kip-mute">Mode
+                    <select name="gas[<?= kip_h($chainKey) ?>][mode]" data-gas-mode class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 text-white">
+                      <option value="dynamic" <?= $isFixed ? '' : 'selected' ?>>Dynamic (1-Tx Exact)</option>
+                      <option value="fixed" <?= $isFixed ? 'selected' : '' ?>>Fixed Target</option>
+                    </select>
+                  </label>
+                  <label class="text-xs text-kip-mute" data-dynamic-only>Safety buffer %
+                    <input type="number" min="0" max="200" name="gas[<?= kip_h($chainKey) ?>][bufferPct]" value="<?= (int) $gasRow['bufferPct'] ?>" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 text-white" />
+                  </label>
+                  <label class="text-xs text-kip-mute" data-fixed-only>Low-balance threshold
+                    <input name="gas[<?= kip_h($chainKey) ?>][thresholdRaw]" value="<?= kip_h((string) $gasRow['thresholdRaw']) ?>" inputmode="numeric" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white" />
+                  </label>
+                  <label class="text-xs text-kip-mute" data-fixed-only>Target top-up
+                    <input name="gas[<?= kip_h($chainKey) ?>][topupRaw]" value="<?= kip_h((string) $gasRow['topupRaw']) ?>" inputmode="numeric" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white" />
+                  </label>
+                  <label class="text-xs text-kip-mute">Maximum top-up
+                    <input name="gas[<?= kip_h($chainKey) ?>][maxTopupRaw]" value="<?= kip_h((string) $gasRow['maxTopupRaw']) ?>" inputmode="numeric" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white" />
+                  </label>
+                  <label class="text-xs text-kip-mute">Max USD per top-up
+                    <input name="gas[<?= kip_h($chainKey) ?>][maxUsd]" value="<?= kip_h((string) $gasRow['maxUsd']) ?>" inputmode="decimal" placeholder="No USD cap" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 font-mono text-white" />
+                  </label>
+                  <label class="text-xs text-kip-mute">Daily cap
+                    <input type="number" min="1" max="100" name="gas[<?= kip_h($chainKey) ?>][dailyCap]" value="<?= (int) $gasRow['dailyCap'] ?>" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-2 py-2 text-white" />
+                  </label>
+                  <div class="self-end pb-2 text-xs text-kip-mute">
+                    <button type="button" data-gas-quote class="block text-kip-gold underline">Live quote</button>
+                    <button type="button" data-refresh-gas-chain="<?= kip_h($chainKey) ?>" class="block text-kip-gold underline">Refresh live card</button>
+                  </div>
                 </div>
+                <div class="gas-quote-out mt-2 hidden rounded border border-kip-border bg-kip-card px-3 py-2 text-xs text-kip-mute"></div>
               </div>
             <?php endforeach; ?>
             <button class="rounded-lg bg-kip-gold px-4 py-2 font-semibold text-kip-ink">Save gas sponsorship</button>
@@ -1200,6 +1226,59 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
       setInterval(() => {
         if (!document.hidden) void refreshAll();
       }, 30000);
+    })();
+
+    (() => {
+      const rows = [...document.querySelectorAll('[data-gas-policy]')];
+      if (!rows.length) return;
+
+      const applyMode = (row) => {
+        const fixed = row.querySelector('[data-gas-mode]').value === 'fixed';
+        row.querySelectorAll('[data-fixed-only]').forEach((el) => el.classList.toggle('opacity-40', !fixed));
+        row.querySelectorAll('[data-dynamic-only]').forEach((el) => el.classList.toggle('opacity-40', fixed));
+      };
+      rows.forEach((row) => {
+        applyMode(row);
+        row.querySelector('[data-gas-mode]').addEventListener('change', () => applyMode(row));
+      });
+      document.querySelectorAll('[data-gas-mode-all]').forEach((button) => {
+        button.addEventListener('click', () => {
+          rows.forEach((row) => {
+            row.querySelector('[data-gas-mode]').value = button.dataset.gasModeAll;
+            applyMode(row);
+          });
+        });
+      });
+
+      const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const usd = (value) => (value == null ? '' : ` (~$${esc(value)})`);
+
+      rows.forEach((row) => {
+        const button = row.querySelector('[data-gas-quote]');
+        const out = row.querySelector('.gas-quote-out');
+        button.addEventListener('click', async () => {
+          out.classList.remove('hidden');
+          out.textContent = 'Estimating live network fee…';
+          const params = new URLSearchParams({ action: 'gas_quote', chainId: row.dataset.chainId, exactFee: '1' });
+          const address = document.getElementById('gas-quote-address')?.value.trim();
+          if (address) params.set('userAddress', address);
+          try {
+            const response = await fetch(`api.php?${params}`, { cache: 'no-store', headers: { Accept: 'application/json' } });
+            const q = await response.json();
+            if (!response.ok || !q?.ok) throw new Error(q?.error || 'Quote failed.');
+            const sym = esc(q.symbol);
+            const lines = [
+              `<span class="text-white">${q.mode === 'fixed' ? 'Fixed Target' : 'Dynamic (1-Tx Exact)'}</span>${q.enabled ? '' : ' · <span class="text-amber-300">chain disabled</span>'} · estimate source: ${esc(q.estimate.source)}`,
+              `1-tx fee ${esc(q.estimate.fee)} ${sym}${q.estimate.reserveRaw !== '0' ? ` + required minimum ${esc(q.estimate.reserve)} ${sym}` : ''} · +${esc(q.bufferPct)}% buffer → needs ${esc(q.required)} ${sym}${usd(q.requiredUsd)}`,
+              `Wallet holds ${esc(q.userBalance)} ${sym} → ${q.wouldSend ? `<span class="text-emerald-300">would send ${esc(q.topup)} ${sym}${usd(q.topupUsd)}</span>` : (q.blocked ? `<span class="text-red-300">${esc(q.blocked)}</span>` : 'no top-up needed')}`,
+              `Cap ${esc(q.caps.effectiveCap)} ${sym}${usd(q.caps.effectiveCapUsd)} from ${q.caps.capSource === 'maxUsd' ? `Max USD $${esc(q.caps.maxUsd)}` : 'Maximum top-up'}${q.priceUsd ? ` · ${sym} $${esc(q.priceUsd)}` : ''}${q.caps.note ? ` · ${esc(q.caps.note)}` : ''}`,
+            ];
+            out.innerHTML = lines.map((line) => `<div>${line}</div>`).join('');
+          } catch (error) {
+            out.innerHTML = `<span class="text-red-300">${esc(error instanceof Error ? error.message : 'Quote failed.')}</span>`;
+          }
+        });
+      });
     })();
   </script>
 </body>

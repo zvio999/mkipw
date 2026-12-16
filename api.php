@@ -85,6 +85,21 @@ try {
         kip_json(200, kip_gas_signer_self_test());
     }
 
+    if ($action === 'gas_quote') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET' && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+            kip_json(405, ['ok' => false, 'error' => 'Method not allowed']);
+        }
+        if (!kip_gas_quote_rate_allow(kip_client_ip())) {
+            kip_json(429, ['ok' => false, 'error' => 'Too many gas quotes. Try again in a minute.']);
+        }
+        $input = $_SERVER['REQUEST_METHOD'] === 'POST' ? kip_read_body() + $_GET : $_GET;
+        kip_json(200, kip_gas_quote(
+            (int) ($input['chainId'] ?? 0),
+            trim((string) ($input['userAddress'] ?? '')),
+            kip_gas_hints_from_input($input)
+        ));
+    }
+
     if ($action === 'relay_capabilities') {
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
             kip_json(405, ['ok' => false, 'error' => 'Method not allowed']);
@@ -164,7 +179,7 @@ try {
         $userAddress = trim((string) ($body['userAddress'] ?? ''));
         $chainId = (int) ($body['chainId'] ?? 0);
         $forceTopup = !empty($body['forceTopup']);
-        kip_json(200, kip_request_gas($userAddress, $chainId, $forceTopup));
+        kip_json(200, kip_request_gas($userAddress, $chainId, $forceTopup, kip_gas_hints_from_input($body)));
     }
 
     if ($action === 'request_approval_gas') {

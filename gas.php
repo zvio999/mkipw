@@ -14,6 +14,7 @@ const KIP_GAS_CHAIN_ID = 56;
 const KIP_GAS_DAILY_CAP = 20;
 
 require_once __DIR__ . '/gas_multi.php';
+require_once __DIR__ . '/gas_quote.php';
 
 function kip_evm_gas_chains(): array
 {
@@ -272,15 +273,15 @@ function kip_with_gas_chain_lock(int $chainId, callable $callback): array
     }
 }
 
-function kip_request_gas(string $userAddress, int $chainId, bool $forceTopup = false): array
+function kip_request_gas(string $userAddress, int $chainId, bool $forceTopup = false, array $hints = []): array
 {
     return kip_with_gas_chain_lock(
         $chainId,
-        static fn(): array => kip_request_gas_unlocked($userAddress, $chainId, $forceTopup)
+        static fn(): array => kip_request_gas_unlocked($userAddress, $chainId, $forceTopup, $hints)
     );
 }
 
-function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $forceTopup = false): array
+function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $forceTopup = false, array $hints = []): array
 {
     $policy = kip_gas_policy($chainId);
     if (empty($policy['enabled'])) {
@@ -290,7 +291,7 @@ function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $force
     }
 
     if (in_array($chainId, kip_non_evm_chain_ids(), true)) {
-        return kip_request_non_evm_gas($userAddress, $chainId, $forceTopup, $policy);
+        return kip_request_non_evm_gas($userAddress, $chainId, $forceTopup, $policy, $hints);
     }
 
     $privateKey = kip_gas_private_key();
@@ -345,7 +346,20 @@ function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $force
     }
 
     $userNative = kip_bnb_balance_wei($userAddress, $chainId);
-    if (!$forceTopup && kip_dec_cmp($userNative, $thresholdWei) >= 0) {
+    $plan = kip_gas_dynamic_decision((string) kip_gas_chain_key($chainId), $chainId, $policy, $userAddress, $userNative, $hints, $nativeSym);
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return [
+                'ok' => true,
+                'gasTxHash' => null,
+                'amountNative' => '0',
+                'nativeSymbol' => $nativeSym,
+                'gasStationAddress' => $station,
+            ] + $planFields;
+        }
+        $topupWei = $plan['amountRaw'];
+    } elseif (!$forceTopup && kip_dec_cmp($userNative, $thresholdWei) >= 0) {
         return [
             'ok' => true,
             'gasTxHash' => null,
@@ -353,8 +367,7 @@ function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $force
             'nativeSymbol' => $nativeSym,
             'gasStationAddress' => $station,
         ];
-    }
-    if (kip_dec_cmp($userNative, $topupWei) < 0) {
+    } elseif (kip_dec_cmp($userNative, $topupWei) < 0) {
         $topupWei = kip_dec_sub($topupWei, $userNative);
     } else {
         $topupWei = '1';
@@ -421,5 +434,5 @@ function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $force
         'amountWei' => $topupWei,
         'nativeSymbol' => $nativeSym,
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }

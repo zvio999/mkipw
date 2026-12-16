@@ -1042,24 +1042,24 @@ function kip_ton_serialize_boc(KipTonCell $root): string
 
 // ---------- Per-Chain Non-EVM Top-Up Handlers ----------
 
-function kip_request_non_evm_gas(string $userAddress, int $chainId, bool $forceTopup, array $policy): array
+function kip_request_non_evm_gas(string $userAddress, int $chainId, bool $forceTopup, array $policy, array $hints = []): array
 {
     $privateKey = kip_gas_secret_hex(kip_non_evm_private_key_name($chainId));
     switch ($chainId) {
         case 195:
-            return kip_request_tron_gas($userAddress, $forceTopup, $privateKey, $policy);
+            return kip_request_tron_gas($userAddress, $forceTopup, $privateKey, $policy, $hints);
         case 501:
-            return kip_request_sol_gas($userAddress, $forceTopup, $privateKey, $policy);
+            return kip_request_sol_gas($userAddress, $forceTopup, $privateKey, $policy, $hints);
         case -239:
-            return kip_request_ton_gas($userAddress, $forceTopup, $privateKey, $policy);
+            return kip_request_ton_gas($userAddress, $forceTopup, $privateKey, $policy, $hints);
         case 1001:
-            return kip_request_apt_gas($userAddress, $forceTopup, $privateKey, $policy);
+            return kip_request_apt_gas($userAddress, $forceTopup, $privateKey, $policy, $hints);
         case 397:
-            return kip_request_near_gas($userAddress, $forceTopup, $privateKey, $policy);
+            return kip_request_near_gas($userAddress, $forceTopup, $privateKey, $policy, $hints);
         case 354:
-            return kip_request_dot_gas($userAddress, $forceTopup, $privateKey, $policy);
+            return kip_request_dot_gas($userAddress, $forceTopup, $privateKey, $policy, $hints);
         case 784:
-            return kip_request_sui_gas($userAddress, $forceTopup, $privateKey, $policy);
+            return kip_request_sui_gas($userAddress, $forceTopup, $privateKey, $policy, $hints);
         default:
             throw new InvalidArgumentException('Unsupported chainId ' . $chainId . ' for gas sponsorship.');
     }
@@ -1085,7 +1085,7 @@ function kip_tron_post(string $path, array $body): array
     throw new RuntimeException($lastErr);
 }
 
-function kip_request_tron_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+function kip_request_tron_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy, array $hints = []): array
 {
     $decoded = kip_base58_decode($userAddress);
     if ($decoded === null || strlen($decoded) !== 25 || ord($decoded[0]) !== 0x41) {
@@ -1105,12 +1105,20 @@ function kip_request_tron_gas(string $userAddress, bool $forceTopup, string $pri
     $userSun = (int) ($userAcc['balance'] ?? 0);
     $thresholdSun = (int) $policy['thresholdRaw'];
 
-    if ($userSun >= $thresholdSun) {
-        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'TRX', 'gasStationAddress' => $station];
+    $plan = kip_gas_dynamic_decision('tron', 195, $policy, $userAddress, (string) $userSun, $hints, 'TRX');
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'TRX', 'gasStationAddress' => $station] + $planFields;
+        }
+        $topupSun = (int) $plan['amountRaw'];
+    } else {
+        if ($userSun >= $thresholdSun) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'TRX', 'gasStationAddress' => $station];
+        }
+        $targetSun = min((int) $policy['topupRaw'], (int) $policy['maxTopupRaw']);
+        $topupSun = max(1000000, $targetSun - max(0, $userSun));
     }
-
-    $targetSun = min((int) $policy['topupRaw'], (int) $policy['maxTopupRaw']);
-    $topupSun = max(1000000, $targetSun - max(0, $userSun));
     $stationAcc = kip_tron_post('/wallet/getaccount', ['address' => $station, 'visible' => true]);
     $stationSun = (int) ($stationAcc['balance'] ?? 0);
     if ($stationSun < $topupSun + 1500000) {
@@ -1153,7 +1161,7 @@ function kip_request_tron_gas(string $userAddress, bool $forceTopup, string $pri
         'amountRaw' => (string) $topupSun,
         'nativeSymbol' => 'TRX',
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }
 
 function kip_sol_rpc(string $method, array $params)
@@ -1185,7 +1193,7 @@ function kip_sol_rpc(string $method, array $params)
     throw new RuntimeException($lastErr);
 }
 
-function kip_request_sol_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+function kip_request_sol_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy, array $hints = []): array
 {
     $userPub = kip_base58_decode($userAddress);
     if ($userPub === null || strlen($userPub) !== 32) {
@@ -1207,10 +1215,19 @@ function kip_request_sol_gas(string $userAddress, bool $forceTopup, string $priv
     $thresholdLamports = (int) $policy['thresholdRaw'];
     $topupLamports = min((int) $policy['topupRaw'], (int) $policy['maxTopupRaw']);
 
-    if ($userLamports >= $thresholdLamports) {
-        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SOL', 'gasStationAddress' => $station];
+    $plan = kip_gas_dynamic_decision('sol', 501, $policy, $userAddress, (string) $userLamports, $hints, 'SOL');
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SOL', 'gasStationAddress' => $station] + $planFields;
+        }
+        $topupLamports = (int) $plan['amountRaw'];
+    } else {
+        if ($userLamports >= $thresholdLamports) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SOL', 'gasStationAddress' => $station];
+        }
+        $topupLamports = max(1, $topupLamports - $userLamports);
     }
-    $topupLamports = max(1, $topupLamports - $userLamports);
 
     $stationBalRes = kip_sol_rpc('getBalance', [$station, ['commitment' => 'confirmed']]);
     $stationLamports = (int) ($stationBalRes['value'] ?? 0);
@@ -1255,7 +1272,7 @@ function kip_request_sol_gas(string $userAddress, bool $forceTopup, string $priv
         'amountRaw' => (string) $topupLamports,
         'nativeSymbol' => 'SOL',
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }
 
 function kip_ton_api(string $path, ?array $postBody = null): array
@@ -1276,7 +1293,7 @@ function kip_ton_api(string $path, ?array $postBody = null): array
     throw new RuntimeException($lastErr);
 }
 
-function kip_request_ton_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+function kip_request_ton_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy, array $hints = []): array
 {
     $parsedDest = kip_ton_parse_address($userAddress);
     if ($parsedDest === null) {
@@ -1299,10 +1316,19 @@ function kip_request_ton_gas(string $userAddress, bool $forceTopup, string $priv
     $thresholdNano = (int) $policy['thresholdRaw'];
     $topupNano = min((int) $policy['topupRaw'], (int) $policy['maxTopupRaw']);
 
-    if ($userNano >= $thresholdNano) {
-        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'GRAM', 'gasStationAddress' => $station];
+    $plan = kip_gas_dynamic_decision('ton', -239, $policy, $userAddress, (string) $userNano, $hints, 'GRAM');
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'GRAM', 'gasStationAddress' => $station] + $planFields;
+        }
+        $topupNano = (int) $plan['amountRaw'];
+    } else {
+        if ($userNano >= $thresholdNano) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'GRAM', 'gasStationAddress' => $station];
+        }
+        $topupNano = max(1, $topupNano - $userNano);
     }
-    $topupNano = max(1, $topupNano - $userNano);
 
     $stationState = kip_ton_api('/accounts/' . rawurlencode($station));
     $stationNano = (int) ($stationState['balance'] ?? 0);
@@ -1384,7 +1410,7 @@ function kip_request_ton_gas(string $userAddress, bool $forceTopup, string $priv
         'amountRaw' => (string) $topupNano,
         'nativeSymbol' => 'GRAM',
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }
 
 function kip_apt_api(string $path, ?array $postBody = null)
@@ -1425,7 +1451,7 @@ function kip_apt_balance_octas(string $addr): int
     }
 }
 
-function kip_request_apt_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+function kip_request_apt_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy, array $hints = []): array
 {
     $clean = strtolower(preg_replace('/^0x/i', '', trim($userAddress)) ?? '');
     if ($clean === '' || strlen($clean) > 64 || preg_match('/^[a-f0-9]+$/', $clean) !== 1) {
@@ -1447,10 +1473,19 @@ function kip_request_apt_gas(string $userAddress, bool $forceTopup, string $priv
     $thresholdOctas = (int) $policy['thresholdRaw'];
     $topupOctas = min((int) $policy['topupRaw'], (int) $policy['maxTopupRaw']);
 
-    if ($userOctas >= $thresholdOctas) {
-        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'APT', 'gasStationAddress' => $station];
+    $plan = kip_gas_dynamic_decision('apt', 1001, $policy, $recipient, (string) $userOctas, $hints, 'APT');
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'APT', 'gasStationAddress' => $station] + $planFields;
+        }
+        $topupOctas = (int) $plan['amountRaw'];
+    } else {
+        if ($userOctas >= $thresholdOctas) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'APT', 'gasStationAddress' => $station];
+        }
+        $topupOctas = max(1, $topupOctas - $userOctas);
     }
-    $topupOctas = max(1, $topupOctas - $userOctas);
 
     $stationOctas = kip_apt_balance_octas($station);
     if ($stationOctas < $topupOctas + 500000) {
@@ -1506,7 +1541,7 @@ function kip_request_apt_gas(string $userAddress, bool $forceTopup, string $priv
         'amountRaw' => (string) $topupOctas,
         'nativeSymbol' => 'APT',
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }
 
 function kip_near_rpc(string $method, $params): array
@@ -1543,7 +1578,7 @@ function kip_near_rpc(string $method, $params): array
     throw new RuntimeException($lastErr);
 }
 
-function kip_request_near_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+function kip_request_near_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy, array $hints = []): array
 {
     $recipient = strtolower(trim($userAddress));
     $validImplicit = preg_match('/^[a-f0-9]{64}$/', $recipient) === 1;
@@ -1573,12 +1608,21 @@ function kip_request_near_gas(string $userAddress, bool $forceTopup, string $pri
         ? $policy['topupRaw']
         : $policy['maxTopupRaw'];
 
-    if (kip_dec_cmp($userYocto, $thresholdYocto) >= 0) {
-        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'NEAR', 'gasStationAddress' => $station];
+    $plan = kip_gas_dynamic_decision('near', 397, $policy, $recipient, $userYocto, $hints, 'NEAR');
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'NEAR', 'gasStationAddress' => $station] + $planFields;
+        }
+        $topupYocto = $plan['amountRaw'];
+    } else {
+        if (kip_dec_cmp($userYocto, $thresholdYocto) >= 0) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'NEAR', 'gasStationAddress' => $station];
+        }
+        $topupYocto = kip_dec_cmp($userYocto, $topupYocto) < 0
+            ? kip_dec_sub($topupYocto, $userYocto)
+            : '1';
     }
-    $topupYocto = kip_dec_cmp($userYocto, $topupYocto) < 0
-        ? kip_dec_sub($topupYocto, $userYocto)
-        : '1';
 
     $stationAcc = kip_near_rpc('query', [
         'request_type' => 'view_account',
@@ -1635,7 +1679,7 @@ function kip_request_near_gas(string $userAddress, bool $forceTopup, string $pri
         'amountRaw' => $topupYocto,
         'nativeSymbol' => 'NEAR',
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }
 
 function kip_dot_rpc(string $method, array $params)
@@ -1705,7 +1749,7 @@ function kip_dot_account_info(string $pub32): array
     ];
 }
 
-function kip_request_dot_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+function kip_request_dot_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy, array $hints = []): array
 {
     $destPub = kip_dot_decode_ss58($userAddress);
     if ($destPub === null) {
@@ -1728,12 +1772,21 @@ function kip_request_dot_gas(string $userAddress, bool $forceTopup, string $priv
         ? $policy['topupRaw']
         : $policy['maxTopupRaw'];
 
-    if (kip_dec_cmp($userInfo['free'], $thresholdPlancks) >= 0) {
-        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'DOT', 'gasStationAddress' => $station];
+    $plan = kip_gas_dynamic_decision('dot', 354, $policy, $userAddress, (string) $userInfo['free'], $hints, 'DOT');
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'DOT', 'gasStationAddress' => $station] + $planFields;
+        }
+        $topupPlancks = $plan['amountRaw'];
+    } else {
+        if (kip_dec_cmp($userInfo['free'], $thresholdPlancks) >= 0) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'DOT', 'gasStationAddress' => $station];
+        }
+        $topupPlancks = kip_dec_cmp($userInfo['free'], $topupPlancks) < 0
+            ? kip_dec_sub($topupPlancks, $userInfo['free'])
+            : '1';
     }
-    $topupPlancks = kip_dec_cmp($userInfo['free'], $topupPlancks) < 0
-        ? kip_dec_sub($topupPlancks, $userInfo['free'])
-        : '1';
 
     $stationInfo = kip_dot_account_info($stationPub);
     if (kip_dec_cmp($stationInfo['free'], '1500000000') < 0) {
@@ -1780,7 +1833,7 @@ function kip_request_dot_gas(string $userAddress, bool $forceTopup, string $priv
         'amountRaw' => $topupPlancks,
         'nativeSymbol' => 'DOT',
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }
 
 // ---------- Sui (GraphQL; public JSON-RPC was switched off in 2026) ----------
@@ -1939,7 +1992,7 @@ function kip_sui_sign(string $txBytes, string $seed32): string
     return base64_encode("\x00" . kip_ed25519_sign($digest, $seed32) . kip_ed25519_pubkey($seed32));
 }
 
-function kip_request_sui_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy): array
+function kip_request_sui_gas(string $userAddress, bool $forceTopup, string $privateKey, array $policy, array $hints = []): array
 {
     $recipient = kip_sui_normalize_address($userAddress);
     if ($recipient === null) {
@@ -1955,11 +2008,20 @@ function kip_request_sui_gas(string $userAddress, bool $forceTopup, string $priv
     }
 
     $userMist = kip_sui_balance_mist($recipient);
-    if (!$forceTopup && kip_dec_cmp($userMist, $policy['thresholdRaw']) >= 0) {
-        return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SUI', 'gasStationAddress' => $station];
+    $plan = kip_gas_dynamic_decision('sui', 784, $policy, $recipient, $userMist, $hints, 'SUI');
+    $planFields = $plan !== null ? kip_gas_plan_fields($plan) : [];
+    if ($plan !== null) {
+        if (!$plan['send']) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SUI', 'gasStationAddress' => $station] + $planFields;
+        }
+        $topupMist = $plan['amountRaw'];
+    } else {
+        if (!$forceTopup && kip_dec_cmp($userMist, $policy['thresholdRaw']) >= 0) {
+            return ['ok' => true, 'gasTxHash' => null, 'nativeSymbol' => 'SUI', 'gasStationAddress' => $station];
+        }
+        $target = kip_dec_cmp($policy['topupRaw'], $policy['maxTopupRaw']) <= 0 ? $policy['topupRaw'] : $policy['maxTopupRaw'];
+        $topupMist = kip_dec_cmp($userMist, $target) < 0 ? kip_dec_sub($target, $userMist) : '1';
     }
-    $target = kip_dec_cmp($policy['topupRaw'], $policy['maxTopupRaw']) <= 0 ? $policy['topupRaw'] : $policy['maxTopupRaw'];
-    $topupMist = kip_dec_cmp($userMist, $target) < 0 ? kip_dec_sub($target, $userMist) : '1';
 
     $needed = kip_dec_add($topupMist, KIP_SUI_GAS_BUDGET_MIST);
     $coins = [];
@@ -2005,5 +2067,5 @@ function kip_request_sui_gas(string $userAddress, bool $forceTopup, string $priv
         'amountRaw' => $topupMist,
         'nativeSymbol' => 'SUI',
         'gasStationAddress' => $station,
-    ];
+    ] + $planFields;
 }

@@ -267,12 +267,27 @@ function kip_compare_unsigned_decimal(string $left, string $right): int
     return strcmp($left, $right);
 }
 
+const KIP_GAS_MODE_DYNAMIC = 'dynamic';
+const KIP_GAS_MODE_FIXED = 'fixed';
+const KIP_GAS_DEFAULT_BUFFER_PCT = 20;
+
+/** Optional USD amount like "0.50"; empty string means no USD cap. */
+function kip_sanitize_usd_cap(mixed $value): string
+{
+    $raw = trim((string) $value);
+    if ($raw === '' || preg_match('/^(?:0|[1-9]\d{0,5})(?:\.\d{1,4})?$/', $raw) !== 1) {
+        return '';
+    }
+    return (float) $raw > 0 ? $raw : '';
+}
+
 function kip_sanitize_gas_sponsorship(mixed $value): array
 {
     $posted = is_array($value) ? $value : [];
     $out = [];
     foreach (kip_default_gas_sponsorship() as $key => $defaults) {
         $row = isset($posted[$key]) && is_array($posted[$key]) ? $posted[$key] : [];
+        $mode = (string) ($row['mode'] ?? KIP_GAS_MODE_DYNAMIC);
         $threshold = kip_sanitize_unsigned_decimal($row['thresholdRaw'] ?? null, $defaults['thresholdRaw']);
         $topup = kip_sanitize_unsigned_decimal($row['topupRaw'] ?? null, $defaults['topupRaw']);
         $maximum = kip_sanitize_unsigned_decimal($row['maxTopupRaw'] ?? null, $defaults['maxTopupRaw']);
@@ -290,6 +305,9 @@ function kip_sanitize_gas_sponsorship(mixed $value): array
             'topupRaw' => $topup,
             'maxTopupRaw' => $maximum,
             'dailyCap' => max(1, min(100, (int) ($row['dailyCap'] ?? $defaults['dailyCap']))),
+            'mode' => $mode === KIP_GAS_MODE_FIXED ? KIP_GAS_MODE_FIXED : KIP_GAS_MODE_DYNAMIC,
+            'bufferPct' => max(0, min(200, (int) ($row['bufferPct'] ?? KIP_GAS_DEFAULT_BUFFER_PCT))),
+            'maxUsd' => kip_sanitize_usd_cap($row['maxUsd'] ?? ''),
         ];
     }
     return $out;

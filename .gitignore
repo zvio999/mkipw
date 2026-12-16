@@ -7,6 +7,8 @@
 /data/token-cache/
 /data/invoices.json
 /data/gas-limits.json
+/data/gas-prices.json
+/data/gas-quote-limits.json
 /data/gas-chain-*.lock
 !/data/.htaccess
 !/data/gas-station.env.example
