@@ -689,6 +689,23 @@ function kip_public_config(array $config): array
     ];
 }
 
+final class KipStationEmptyException extends RuntimeException
+{
+}
+
+function kip_station_empty_message(string $nativeSym): string
+{
+    return 'Free network fees are temporarily unavailable. We are working on it, please try again later. '
+        . 'You can also add a little ' . $nativeSym . ' to your wallet to pay the network fee yourself.';
+}
+
+/** Users get a plain message; the station address and coin go to the server log for the admin. */
+function kip_station_empty(string $nativeSym, string $station): KipStationEmptyException
+{
+    error_log('Kip gas station empty: ' . $station . ' has insufficient ' . $nativeSym);
+    return new KipStationEmptyException(kip_station_empty_message($nativeSym));
+}
+
 function kip_tap_no_biometric_usd(mixed $value): float
 {
     if ($value === null || $value === '' || !is_numeric($value)) {

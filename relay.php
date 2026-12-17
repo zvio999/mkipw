@@ -342,7 +342,7 @@ function kip_send_bnb_from_station(string $to, string $wei): string
     $stationBnb = kip_bnb_balance_wei($station);
     $needed = kip_dec_add($wei, '21000000000000');
     if (kip_dec_cmp($stationBnb, $needed) < 0) {
-        throw new RuntimeException('Gas station wallet is empty. Fund it with a little BNB.');
+        throw kip_station_empty('BNB', $station);
     }
 
     $nonce = kip_rpc('eth_getTransactionCount', [$station, 'pending']);

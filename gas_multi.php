@@ -1122,9 +1122,7 @@ function kip_request_tron_gas(string $userAddress, bool $forceTopup, string $pri
     $stationAcc = kip_tron_post('/wallet/getaccount', ['address' => $station, 'visible' => true]);
     $stationSun = (int) ($stationAcc['balance'] ?? 0);
     if ($stationSun < $topupSun + 1500000) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient TRX. Fund it with TRX to sponsor TRON fees.'
-        );
+        throw kip_station_empty('TRX', $station);
     }
     if (!kip_rate_allow($userAddress, kip_client_ip(), 195, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this TRON address today.');
@@ -1232,9 +1230,7 @@ function kip_request_sol_gas(string $userAddress, bool $forceTopup, string $priv
     $stationBalRes = kip_sol_rpc('getBalance', [$station, ['commitment' => 'confirmed']]);
     $stationLamports = (int) ($stationBalRes['value'] ?? 0);
     if ($stationLamports < $topupLamports + 950000) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient SOL. Fund it with SOL to sponsor Solana fees.'
-        );
+        throw kip_station_empty('SOL', $station);
     }
     if (!kip_rate_allow($userAddress, kip_client_ip(), 501, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this Solana address today.');
@@ -1333,9 +1329,7 @@ function kip_request_ton_gas(string $userAddress, bool $forceTopup, string $priv
     $stationState = kip_ton_api('/accounts/' . rawurlencode($station));
     $stationNano = (int) ($stationState['balance'] ?? 0);
     if ($stationNano < $topupNano + 30000000) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient GRAM. Fund it with GRAM (TON) to sponsor TON fees.'
-        );
+        throw kip_station_empty('GRAM', $station);
     }
     if (!kip_rate_allow($userAddress, kip_client_ip(), -239, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this TON address today.');
@@ -1489,9 +1483,7 @@ function kip_request_apt_gas(string $userAddress, bool $forceTopup, string $priv
 
     $stationOctas = kip_apt_balance_octas($station);
     if ($stationOctas < $topupOctas + 500000) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient APT. Fund it with APT to sponsor Aptos fees.'
-        );
+        throw kip_station_empty('APT', $station);
     }
     if (!kip_rate_allow($recipient, kip_client_ip(), 1001, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this Aptos address today.');
@@ -1631,9 +1623,7 @@ function kip_request_near_gas(string $userAddress, bool $forceTopup, string $pri
     ]);
     $stationYocto = !empty($stationAcc['_unknown_account']) ? '0' : (string) ($stationAcc['amount'] ?? '0');
     if (kip_dec_cmp($stationYocto, '10000000000000000000000') < 0) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient NEAR. Fund it with NEAR to sponsor NEAR fees.'
-        );
+        throw kip_station_empty('NEAR', $station);
     }
     if (!kip_rate_allow($recipient, kip_client_ip(), 397, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this NEAR address today.');
@@ -1790,9 +1780,7 @@ function kip_request_dot_gas(string $userAddress, bool $forceTopup, string $priv
 
     $stationInfo = kip_dot_account_info($stationPub);
     if (kip_dec_cmp($stationInfo['free'], '1500000000') < 0) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient DOT on Polkadot Asset Hub. Fund it with DOT to sponsor Polkadot fees.'
-        );
+        throw kip_station_empty('DOT', $station);
     }
     if (!kip_rate_allow($userAddress, kip_client_ip(), 354, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this Polkadot address today.');
@@ -2034,9 +2022,7 @@ function kip_request_sui_gas(string $userAddress, bool $forceTopup, string $priv
         $covered = kip_dec_add($covered, $coin['balance']);
     }
     if (kip_dec_cmp($covered, $needed) < 0) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient SUI. Fund it with SUI to sponsor Sui fees.'
-        );
+        throw kip_station_empty('SUI', $station);
     }
     if (!kip_rate_allow($recipient, kip_client_ip(), 784, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this Sui address today.');

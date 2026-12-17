@@ -210,6 +210,8 @@ try {
     kip_json(404, ['ok' => false, 'error' => 'Unknown action.']);
 } catch (InvalidArgumentException $error) {
     kip_json(400, ['ok' => false, 'error' => $error->getMessage()]);
+} catch (KipStationEmptyException $error) {
+    kip_json(503, ['ok' => false, 'code' => 'sponsor_unavailable', 'error' => $error->getMessage()]);
 } catch (Throwable $error) {
     kip_json(500, ['ok' => false, 'error' => $error->getMessage()]);
 }

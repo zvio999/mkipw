@@ -410,9 +410,7 @@ function kip_request_gas_unlocked(string $userAddress, int $chainId, bool $force
     $ownTxFeeWei = kip_dec_add(kip_dec_mul($sendGasPriceDec, $gasLimitDec), $spec['extraBufferWei']);
     $needed = kip_dec_add($topupWei, $ownTxFeeWei);
     if (kip_dec_cmp($stationNative, $needed) < 0) {
-        throw new RuntimeException(
-            'Gas station wallet (' . $station . ') has insufficient ' . $nativeSym . '. Fund it with a little ' . $nativeSym . '.'
-        );
+        throw kip_station_empty($nativeSym, $station);
     }
     if (!kip_rate_allow($userAddress, kip_client_ip(), $chainId, (int) $policy['dailyCap'])) {
         throw new InvalidArgumentException('Gas top-up limit reached for this address or network today.');
