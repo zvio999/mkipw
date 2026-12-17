@@ -10,6 +10,7 @@ require __DIR__ . '/lib.php';
 require_once __DIR__ . '/rpc.php';
 require_once __DIR__ . '/gas.php';
 require_once __DIR__ . '/history.php';
+require_once __DIR__ . '/fee_history.php';
 
 session_name('KIPADMINSESS');
 session_start([
@@ -55,6 +56,23 @@ function kip_token_from_post(): array
         'logoUrl' => trim((string) ($_POST['logoUrl'] ?? '')),
         'enabled' => isset($_POST['enabled']),
     ];
+}
+
+if (($_GET['ajax'] ?? '') === 'fee_history') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    if (!$loggedIn) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => 'Log in again.']);
+        exit;
+    }
+    try {
+        $result = kip_fee_history(trim((string) ($_GET['chain'] ?? '')));
+    } catch (Throwable $error) {
+        $result = ['ok' => false, 'chain' => (string) ($_GET['chain'] ?? ''), 'error' => $error->getMessage()];
+    }
+    echo json_encode($result, JSON_UNESCAPED_SLASHES);
+    exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && kip_csrf_ok()) {
@@ -365,6 +383,7 @@ $adminNav = [
     ],
     'Money' => [
         'fees' => ['Service fees', 'Fee per chain and collector'],
+        'fee-history' => ['Service fee history', 'Collected fee transactions'],
     ],
     'Networks' => [
         'rpc' => ['RPC nodes', 'BNB Chain primary and fallbacks'],
@@ -787,7 +806,10 @@ $adminNav = [
         </section>
 
         <section data-page="fees" class="rounded-2xl border border-kip-border bg-kip-card p-6">
-          <h2 class="mb-2 text-lg font-semibold text-kip-gold">Service fee &amp; monetization by chain</h2>
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-semibold text-kip-gold">Service fee &amp; monetization by chain</h2>
+            <a href="#fee-history" class="rounded-lg border border-kip-gold px-4 py-2 text-sm font-semibold text-kip-gold hover:bg-kip-gold hover:text-kip-ink">Service fee history</a>
+          </div>
           <p class="mb-4 text-sm text-kip-mute">Each network has an independent fee type, amount, minimum, and collector address. Disabled networks do not charge a service fee.</p>
           <form method="post" class="grid gap-4">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
@@ -838,6 +860,106 @@ $adminNav = [
             <?php endforeach; ?>
             <button class="w-fit rounded-lg bg-kip-gold px-4 py-2 font-semibold text-kip-ink">Save all chain fees</button>
           </form>
+        </section>
+
+        <?php
+          $feeHistoryIndexed = kip_fee_history_chains();
+          $feeHistoryChains = [];
+          foreach (kip_managed_chains() as $chainKey => $chainName) {
+              $collector = trim((string) ($config['serviceFees'][$chainKey]['feeCollectorAddress'] ?? ''));
+              if ($collector === '') {
+                  continue;
+              }
+              $feeHistoryChains[] = [
+                  'key' => $chainKey,
+                  'name' => $chainName,
+                  'collector' => $collector,
+                  'indexed' => isset($feeHistoryIndexed[$chainKey]),
+              ];
+          }
+        ?>
+        <section data-page="fee-history" class="rounded-2xl border border-kip-border bg-kip-card p-6">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-semibold text-kip-gold">Service fee history</h2>
+              <p class="text-sm text-kip-mute">Incoming transfers to each network's fee collector address, read from the blockchain. Shows the latest 100 per network.</p>
+            </div>
+            <div class="flex gap-2">
+              <a href="#fees" class="rounded-lg border border-kip-border px-4 py-2 text-sm text-kip-mute hover:text-white">Back to fees</a>
+              <button type="button" id="fee-history-load" class="rounded-lg bg-kip-gold px-4 py-2 text-sm font-semibold text-kip-ink">Refresh</button>
+            </div>
+          </div>
+
+          <?php if ($feeHistoryChains === []): ?>
+            <p class="mt-4 rounded-lg border border-kip-border bg-kip-bg px-4 py-3 text-sm text-kip-mute">No collector address is set on any network yet. Add one under Service fees.</p>
+          <?php else: ?>
+            <script type="application/json" id="fee-history-chains"><?= json_encode($feeHistoryChains, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+            <div class="mt-4 grid gap-3 rounded-xl border border-kip-border bg-kip-bg p-4 sm:grid-cols-2 lg:grid-cols-4">
+              <label class="text-xs text-kip-mute">Network
+                <select id="fh-chain" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-3 py-2 text-white">
+                  <option value="">All networks</option>
+                  <?php foreach ($feeHistoryChains as $fhc): ?>
+                    <option value="<?= kip_h($fhc['key']) ?>"><?= kip_h($fhc['name']) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </label>
+              <label class="text-xs text-kip-mute">Token
+                <select id="fh-token" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-3 py-2 text-white">
+                  <option value="">All tokens</option>
+                </select>
+              </label>
+              <label class="text-xs text-kip-mute">From date
+                <input type="date" id="fh-from" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-3 py-2 text-white" />
+              </label>
+              <label class="text-xs text-kip-mute">To date
+                <input type="date" id="fh-to" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-3 py-2 text-white" />
+              </label>
+              <label class="text-xs text-kip-mute">Min amount
+                <input type="number" step="any" min="0" id="fh-min" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-3 py-2 text-white" placeholder="0" />
+              </label>
+              <label class="text-xs text-kip-mute">Max amount
+                <input type="number" step="any" min="0" id="fh-max" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-3 py-2 text-white" placeholder="Any" />
+              </label>
+              <label class="text-xs text-kip-mute sm:col-span-2">Search payer address or tx hash
+                <input type="search" id="fh-search" class="mt-1 w-full rounded border border-kip-border bg-kip-card px-3 py-2 font-mono text-white" placeholder="0x…" />
+              </label>
+              <div class="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
+                <label class="flex items-center gap-2 text-xs text-kip-mute" title="Scammers send fake tokens with real names (like USDT) to collector wallets. Unverified tokens are not on CoinGecko's list or your admin token lists.">
+                  <input type="checkbox" id="fh-verified" class="h-4 w-4 accent-kip-gold" checked />
+                  Hide unverified tokens
+                </label>
+                <button type="button" id="fh-reset" class="rounded-lg border border-kip-border px-3 py-1.5 text-xs text-kip-mute hover:text-white">Clear filters</button>
+                <button type="button" id="fh-csv" class="rounded-lg border border-kip-border px-3 py-1.5 text-xs text-kip-mute hover:text-white">Export CSV</button>
+                <span id="fh-status" class="text-xs text-kip-mute"></span>
+              </div>
+            </div>
+
+            <div id="fh-totals" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"></div>
+            <div id="fh-errors" class="mt-3 grid gap-2"></div>
+
+            <div class="mt-4 overflow-x-auto rounded-xl border border-kip-border">
+              <table class="w-full min-w-[760px] text-left text-sm">
+                <thead class="bg-kip-bg text-xs uppercase tracking-wider text-kip-mute">
+                  <tr>
+                    <th class="px-3 py-2">Time (UTC)</th>
+                    <th class="px-3 py-2">Network</th>
+                    <th class="px-3 py-2 text-right">Amount</th>
+                    <th class="px-3 py-2">Token</th>
+                    <th class="px-3 py-2">Paid by</th>
+                    <th class="px-3 py-2">Transaction</th>
+                  </tr>
+                </thead>
+                <tbody id="fh-rows" class="divide-y divide-kip-border"></tbody>
+              </table>
+            </div>
+            <div class="mt-3 flex items-center justify-between text-xs text-kip-mute">
+              <span id="fh-count"></span>
+              <div class="flex gap-2">
+                <button type="button" id="fh-prev" class="rounded border border-kip-border px-3 py-1 disabled:opacity-40">Previous</button>
+                <button type="button" id="fh-next" class="rounded border border-kip-border px-3 py-1 disabled:opacity-40">Next</button>
+              </div>
+            </div>
+          <?php endif; ?>
         </section>
 
         <section data-page="rpc" class="rounded-2xl border border-kip-border bg-kip-card p-6">
@@ -1195,6 +1317,167 @@ $adminNav = [
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') setMenu(false);
       });
+    })();
+
+    (() => {
+      const chainsEl = document.getElementById('fee-history-chains');
+      if (!chainsEl) return;
+      const chains = JSON.parse(chainsEl.textContent || '[]');
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        chain: $('fh-chain'), token: $('fh-token'), from: $('fh-from'), to: $('fh-to'),
+        min: $('fh-min'), max: $('fh-max'), search: $('fh-search'), status: $('fh-status'), verified: $('fh-verified'),
+        totals: $('fh-totals'), errors: $('fh-errors'), rows: $('fh-rows'), count: $('fh-count'),
+        prev: $('fh-prev'), next: $('fh-next'), load: $('fee-history-load'),
+      };
+      const PAGE_SIZE = 50;
+      const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const short = (value) => (value && value.length > 14 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value || '');
+      const fmt = (n) => (Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 6 }) : '0');
+      let all = [];
+      let filtered = [];
+      let page = 0;
+      let loaded = false;
+      let loading = false;
+
+      const load = async () => {
+        if (loading) return;
+        loading = true;
+        loaded = true;
+        els.load.disabled = true;
+        els.load.textContent = 'Loading…';
+        els.errors.innerHTML = '';
+        els.status.textContent = 'Reading the blockchain…';
+        const results = await Promise.all(chains.map(async (chain) => {
+          if (!chain.indexed) return { ok: true, chain: chain.key, chainName: chain.name, rows: [], note: 'Fee history for this network is not indexed yet.' };
+          try {
+            const response = await fetch(`index.php?ajax=fee_history&chain=${encodeURIComponent(chain.key)}`, { cache: 'no-store', headers: { Accept: 'application/json' } });
+            const body = await response.json();
+            if (response.status === 401) throw new Error('Session expired. Reload and log in.');
+            return { ...body, chainName: body.chainName || chain.name };
+          } catch (error) {
+            return { ok: false, chain: chain.key, chainName: chain.name, error: error instanceof Error ? error.message : 'Load failed.' };
+          }
+        }));
+        all = [];
+        const notes = [];
+        for (const result of results) {
+          if (!result.ok) {
+            notes.push(`<div class="rounded-lg border border-red-700/60 bg-red-950/40 px-3 py-2 text-xs text-red-300">${esc(result.chainName)}: ${esc(result.error)}</div>`);
+            continue;
+          }
+          if (result.note) {
+            notes.push(`<div class="rounded-lg border border-kip-border bg-kip-bg px-3 py-2 text-xs text-kip-mute">${esc(result.chainName)}: ${esc(result.note)}</div>`);
+          }
+          for (const row of result.rows || []) {
+            all.push({ ...row, chain: result.chain, chainName: result.chainName, value: Number(row.amount) });
+          }
+        }
+        all.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+        els.errors.innerHTML = notes.join('');
+        const tokens = [...new Set(all.map((row) => row.token))].sort();
+        const keep = els.token.value;
+        els.token.innerHTML = '<option value="">All tokens</option>' + tokens.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+        if (tokens.includes(keep)) els.token.value = keep;
+        els.status.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+        els.load.disabled = false;
+        els.load.textContent = 'Refresh';
+        loading = false;
+        apply();
+      };
+
+      const apply = () => {
+        const chain = els.chain.value;
+        const token = els.token.value;
+        const from = els.from.value ? `${els.from.value}T00:00:00` : '';
+        const to = els.to.value ? `${els.to.value}T23:59:59.999` : '';
+        const min = els.min.value === '' ? null : Number(els.min.value);
+        const max = els.max.value === '' ? null : Number(els.max.value);
+        const q = els.search.value.trim().toLowerCase();
+        const verifiedOnly = els.verified.checked;
+        filtered = all.filter((row) =>
+          (!verifiedOnly || row.verified) &&
+          (!chain || row.chain === chain) &&
+          (!token || row.token === token) &&
+          (!from || row.time >= from) &&
+          (!to || row.time.slice(0, 19) <= to) &&
+          (min === null || row.value >= min) &&
+          (max === null || row.value <= max) &&
+          (!q || row.from.includes(q) || row.hash.includes(q))
+        );
+        page = 0;
+        renderTotals();
+        renderRows();
+      };
+
+      const renderTotals = () => {
+        const sums = new Map();
+        for (const row of filtered) {
+          const key = `${row.chain}|${row.contract || 'native'}`;
+          const entry = sums.get(key) || { chain: row.chainName, token: row.token, verified: row.verified, total: 0, count: 0 };
+          entry.total += row.value;
+          entry.count += 1;
+          sums.set(key, entry);
+        }
+        const cards = [...sums.values()].sort((a, b) => b.count - a.count);
+        els.totals.innerHTML = cards.length
+          ? cards.map((c) => `<div class="rounded-xl border ${c.verified ? 'border-kip-border' : 'border-amber-600/60'} bg-kip-bg p-3"><div class="text-xs text-kip-mute">${esc(c.chain)}${c.verified ? '' : ' · <span class="text-amber-300">unverified token</span>'}</div><div class="text-lg font-semibold text-white">${fmt(c.total)} <span class="text-kip-gold">${esc(c.token)}</span></div><div class="text-xs text-kip-mute">${c.count} transaction${c.count === 1 ? '' : 's'}</div></div>`).join('')
+          : '';
+      };
+
+      const renderRows = () => {
+        const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+        page = Math.min(page, pages - 1);
+        const slice = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+        els.rows.innerHTML = slice.length
+          ? slice.map((row) => `<tr class="hover:bg-kip-bg/60">
+              <td class="whitespace-nowrap px-3 py-2 text-kip-mute">${esc(row.time.replace('T', ' ').replace(/\.\d+Z$|Z$/, ''))}</td>
+              <td class="whitespace-nowrap px-3 py-2">${esc(row.chainName)}</td>
+              <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-white">${esc(row.amount)}</td>
+              <td class="whitespace-nowrap px-3 py-2 text-kip-gold" title="${esc(row.contract || 'Native coin')}">${esc(row.token)}${row.verified ? '' : ' <span class="ml-1 rounded border border-amber-600/60 bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-300">Unverified</span>'}</td>
+              <td class="whitespace-nowrap px-3 py-2 font-mono"><a class="hover:text-kip-gold" href="${esc(row.payerUrl)}" target="_blank" rel="noopener" title="${esc(row.from)}">${esc(short(row.from))}</a></td>
+              <td class="whitespace-nowrap px-3 py-2 font-mono"><a class="text-kip-gold hover:underline" href="${esc(row.url)}" target="_blank" rel="noopener" title="${esc(row.hash)}">${esc(short(row.hash))} ↗</a></td>
+            </tr>`).join('')
+          : `<tr><td colspan="6" class="px-3 py-6 text-center text-kip-mute">${loading ? 'Loading…' : (all.length ? 'No fee transactions match these filters.' : 'No fee transactions found yet.')}</td></tr>`;
+        els.count.textContent = filtered.length
+          ? `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + slice.length} of ${filtered.length}${filtered.length !== all.length ? ` (filtered from ${all.length})` : ''}`
+          : '';
+        els.prev.disabled = page === 0;
+        els.next.disabled = page >= pages - 1;
+      };
+
+      const csv = () => {
+        const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const lines = [['Time (UTC)', 'Network', 'Amount', 'Token', 'Verified', 'Token contract', 'Paid by', 'Tx hash', 'Explorer'].map(cell).join(',')];
+        for (const row of filtered) {
+          lines.push([row.time, row.chainName, row.amount, row.token, row.verified ? 'yes' : 'no', row.contract || '', row.from, row.hash, row.url].map(cell).join(','));
+        }
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `kip-service-fees-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      };
+
+      [els.chain, els.token, els.from, els.to, els.verified].forEach((el) => el.addEventListener('change', apply));
+      [els.min, els.max, els.search].forEach((el) => el.addEventListener('input', apply));
+      $('fh-reset').addEventListener('click', () => {
+        [els.chain, els.token, els.from, els.to, els.min, els.max, els.search].forEach((el) => { el.value = ''; });
+        els.verified.checked = true;
+        apply();
+      });
+      $('fh-csv').addEventListener('click', csv);
+      els.prev.addEventListener('click', () => { page -= 1; renderRows(); });
+      els.next.addEventListener('click', () => { page += 1; renderRows(); });
+      els.load.addEventListener('click', load);
+
+      const maybeLoad = () => {
+        if (!loaded && location.hash === '#fee-history') void load();
+      };
+      window.addEventListener('hashchange', maybeLoad);
+      maybeLoad();
+      renderRows();
     })();
 
     (() => {

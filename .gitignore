@@ -6,6 +6,7 @@
 /data/etherscan.env
 /data/history-cache/
 /data/token-cache/
+/data/token-meta.json
 /data/invoices.json
 /data/gas-limits.json
 /data/gas-prices.json

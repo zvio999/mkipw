@@ -40,6 +40,7 @@ function kip_is_protected_rel(string $rel): bool
         'data/gas-limits.json',
         'data/gas-prices.json',
         'data/gas-quote-limits.json',
+        'data/token-meta.json',
         'data/admin.php',
         'data/content.json',
         'data/login-attempts.php',
