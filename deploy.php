@@ -35,6 +35,7 @@ function kip_is_protected_rel(string $rel): bool
         'data/password.hash',
         'data/gas-station.env',
         'data/indexer.env',
+        'data/etherscan.env',
         'data/invoices.json',
         'data/gas-limits.json',
         'data/gas-prices.json',

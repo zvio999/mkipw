@@ -3,6 +3,7 @@
 /data/password.hash
 /data/gas-station.env
 /data/indexer.env
+/data/etherscan.env
 /data/history-cache/
 /data/token-cache/
 /data/invoices.json

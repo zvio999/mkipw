@@ -178,13 +178,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && kip_csrf_ok()) {
             } catch (Throwable $error) {
                 $flashError = $error->getMessage();
             }
+        } elseif ($action === 'save_etherscan') {
+            try {
+                $clear = isset($_POST['clearKey']);
+                $key = trim((string) ($_POST['etherscanKey'] ?? ''));
+                if (!$clear && $key === '') {
+                    $flashError = 'Paste the Etherscan API key, or tick "Remove key".';
+                } else {
+                    kip_save_etherscan_key($clear ? '' : $key);
+                    $flash = $clear
+                        ? 'Etherscan key removed. Plasma history falls back to a recent-block chain scan.'
+                        : 'Etherscan key saved. It stays on the server in data/etherscan.env.';
+                }
+            } catch (Throwable $error) {
+                $flashError = $error->getMessage();
+            }
         } elseif ($action === 'test_indexer') {
             $indexerTest = [];
-            foreach (array_keys(kip_history_networks()) as $networkKey) {
+            foreach (array_merge(array_keys(kip_history_networks()), array_keys(kip_history_explorer_networks())) as $networkKey) {
                 try {
                     $result = kip_wallet_history($networkKey, '0xF977814e90dA44bFA03b6295A0616a897441aceC');
                     $indexerTest[$networkKey] = !empty($result['ok'])
-                        ? count($result['transfers']) . ' transfers'
+                        ? count($result['transfers']) . ' transfers' . (isset($result['source']) ? ' (' . $result['source'] . ')' : '')
                         : (string) ($result['error'] ?? 'failed');
                 } catch (Throwable $error) {
                     $indexerTest[$networkKey] = $error->getMessage();
@@ -797,6 +812,22 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
             <input type="hidden" name="action" value="test_indexer" />
             <button class="rounded-lg border border-kip-gold px-4 py-2 font-semibold text-kip-gold">Test all chains</button>
           </form>
+          <?php $etherscanKey = kip_etherscan_key(); ?>
+          <div class="mt-6 border-t border-kip-border pt-4">
+            <h3 class="mb-1 font-semibold text-white">Plasma history (Etherscan V2)</h3>
+            <p class="mb-3 text-sm text-kip-mute">Alchemy does not index transfers on Plasma. With an Etherscan API key, Plasma wallets get full history from Plasmascan; without one, the server scans about the last day of blocks. The key is stored only in <code>data/etherscan.env</code>. Status:
+              <?= $etherscanKey === ''
+                  ? '<span class="text-amber-400">not configured (recent-block scan)</span>'
+                  : '<span class="text-emerald-400">configured (…' . kip_h(substr($etherscanKey, -4)) . ')</span>' ?>
+            </p>
+            <form method="post" class="flex flex-col gap-3 md:flex-row md:items-center">
+              <input type="hidden" name="csrf" value="<?= $csrf ?>" />
+              <input type="hidden" name="action" value="save_etherscan" />
+              <input type="password" name="etherscanKey" autocomplete="off" placeholder="Etherscan API key" class="flex-1 rounded-lg border border-kip-border bg-kip-bg px-3 py-2 font-mono text-white" />
+              <label class="flex items-center gap-2 text-sm text-kip-mute"><input type="checkbox" name="clearKey" /> Remove key</label>
+              <button class="w-fit rounded-lg bg-kip-gold px-4 py-2 font-semibold text-kip-ink">Save key</button>
+            </form>
+          </div>
           <?php if (is_array($indexerTest)): ?>
             <ul class="mt-3 grid gap-1 font-mono text-sm">
               <?php foreach ($indexerTest as $networkKey => $line): ?>
