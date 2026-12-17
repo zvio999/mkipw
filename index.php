@@ -246,6 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && kip_csrf_ok()) {
             }
             $config['features'] = [
                 'tapToPayEnabled' => isset($_POST['tapToPayEnabled']),
+                'tapNoBiometricUsd' => kip_tap_no_biometric_usd($_POST['tapNoBiometricUsd'] ?? null),
                 'customTokensEnabled' => isset($_POST['customTokensEnabled']),
                 'coldSignSwitchVisible' => isset($_POST['coldSignSwitchVisible']),
                 'searchBarVisible' => isset($_POST['searchBarVisible']),
@@ -1009,6 +1010,11 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                 Extension Web3 Provider
               </label>
             </div>
+            <label class="grid max-w-md gap-1 text-sm">
+              <span class="text-xs font-bold uppercase tracking-wider text-kip-mute">Tap to pay: send without biometrics up to (USD)</span>
+              <input type="number" name="tapNoBiometricUsd" min="0" max="<?= (int) KIP_TAP_NO_BIOMETRIC_USD_MAX ?>" step="0.01" value="<?= kip_h((string) kip_tap_no_biometric_usd($config['features']['tapNoBiometricUsd'] ?? null)) ?>" class="rounded-lg border border-kip-border bg-kip-bg px-3 py-2" />
+              <span class="text-xs text-kip-mute">Taps at or under this amount send as soon as the phones touch. Larger taps ask for fingerprint / Face ID first. Set 0 to always ask.</span>
+            </label>
             <div>
               <p class="mb-2 text-xs font-bold uppercase tracking-wider text-kip-mute">Visible Networks</p>
               <div class="grid gap-2 sm:grid-cols-2 md:grid-cols-4">

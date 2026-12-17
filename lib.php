@@ -213,6 +213,8 @@ function kip_managed_chains(): array
 
 /** Chains added after enabledChains was first saved; each version turns its new chains on once. */
 const KIP_ENABLED_CHAINS_VERSION = 4;
+const KIP_TAP_NO_BIOMETRIC_USD_DEFAULT = 50.0;
+const KIP_TAP_NO_BIOMETRIC_USD_MAX = 10000.0;
 
 function kip_chains_added_since(int $version): array
 {
@@ -440,6 +442,7 @@ function kip_default_config(): array
         ],
         'features' => [
             'tapToPayEnabled' => true,
+            'tapNoBiometricUsd' => KIP_TAP_NO_BIOMETRIC_USD_DEFAULT,
             'customTokensEnabled' => true,
             'coldSignSwitchVisible' => true,
             'searchBarVisible' => true,
@@ -657,6 +660,7 @@ function kip_public_config(array $config): array
             'tapToPayEnabled' => array_key_exists('tapToPayEnabled', $features)
                 ? !empty($features['tapToPayEnabled'])
                 : true,
+            'tapNoBiometricUsd' => kip_tap_no_biometric_usd($features['tapNoBiometricUsd'] ?? null),
             'customTokensEnabled' => array_key_exists('customTokensEnabled', $features)
                 ? !empty($features['customTokensEnabled'])
                 : true,
@@ -683,6 +687,14 @@ function kip_public_config(array $config): array
             'relayerContract' => kip_address_or_blank($wallets['relayerContract'] ?? ''),
         ],
     ];
+}
+
+function kip_tap_no_biometric_usd(mixed $value): float
+{
+    if ($value === null || $value === '' || !is_numeric($value)) {
+        return KIP_TAP_NO_BIOMETRIC_USD_DEFAULT;
+    }
+    return round(max(0.0, min(KIP_TAP_NO_BIOMETRIC_USD_MAX, (float) $value)), 2);
 }
 
 function kip_address_or_blank(mixed $value): string
