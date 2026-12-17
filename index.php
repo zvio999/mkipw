@@ -353,6 +353,34 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
     . '://' . ($_SERVER['HTTP_HOST'] ?? 'YOUR_DOMAIN.com')
     . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/admin-panel'), '/')
     . '/api.php';
+
+$adminNav = [
+    'Dashboard' => [
+        'overview' => ['Overview', 'Fetch URL and shortcuts'],
+    ],
+    'Wallets & gas' => [
+        'wallets' => ['Wallets', 'Merchant vault and gas-station address'],
+        'gas' => ['Gas sponsorship', 'Live balances, top-up policy'],
+        'relayer' => ['Gasless relayer', 'V1/V2 contracts and tokens'],
+    ],
+    'Money' => [
+        'fees' => ['Service fees', 'Fee per chain and collector'],
+    ],
+    'Networks' => [
+        'rpc' => ['RPC nodes', 'BNB Chain primary and fallbacks'],
+        'chain-rpc' => ['Multi-chain RPC', 'Per-network RPC overrides'],
+        'history' => ['History indexer', 'Alchemy and Etherscan keys'],
+    ],
+    'Tokens' => [
+        'tokens' => ['Default tokens', 'BNB Chain token list'],
+        'chain-tokens' => ['Multi-chain tokens', 'Live tokens on every network'],
+    ],
+    'App control' => [
+        'features' => ['Features & networks', 'Tap to Pay, flags, visible chains'],
+        'maintenance' => ['Maintenance & banner', 'Pause sends, announcement'],
+        'version' => ['Version control', 'Force update, store links'],
+    ],
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -405,23 +433,50 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
     .gas-flip[data-chain] .gas-flip-front > div:first-child .font-semibold,
     .gas-flip[data-chain] .gas-flip-back > div:first-child { color: var(--gas-accent, #ffffff); }
     @media (prefers-reduced-motion: reduce) { .gas-flip-inner { transition: none; } }
+    .js [data-page]:not(.is-active) { display: none; }
   </style>
+  <script>document.documentElement.classList.add('js');</script>
 </head>
 <body class="min-h-screen bg-kip-bg text-slate-100">
+<?php if ($loggedIn): ?>
+  <div id="kip-nav-backdrop" class="fixed inset-0 z-30 hidden bg-black/60 lg:hidden"></div>
+  <aside id="kip-nav" class="fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col border-r border-kip-border bg-kip-card transition-transform duration-200 lg:translate-x-0">
+    <div class="flex items-center justify-between border-b border-kip-border px-5 py-4">
+      <div>
+        <p class="text-[10px] font-semibold tracking-[0.2em] text-kip-gold">KIP COLD WALLET</p>
+        <p class="text-base font-bold">Remote Admin</p>
+      </div>
+      <button type="button" data-nav-close class="rounded-lg px-2 py-1 text-kip-mute hover:text-white lg:hidden" aria-label="Close menu">&times;</button>
+    </div>
+    <nav class="flex-1 overflow-y-auto px-3 py-4" aria-label="Admin sections">
+      <?php foreach ($adminNav as $group => $items): ?>
+        <p class="mb-1 mt-4 px-3 text-[10px] font-bold uppercase tracking-wider text-kip-mute first:mt-0"><?= kip_h($group) ?></p>
+        <?php foreach ($items as $pageId => [$label, $hint]): ?>
+          <a href="#<?= kip_h($pageId) ?>" data-nav="<?= kip_h($pageId) ?>" class="block rounded-lg border-l-2 border-transparent px-3 py-2 text-sm text-slate-300 hover:bg-kip-bg hover:text-white">
+            <span class="block font-medium"><?= kip_h($label) ?></span>
+            <span class="block text-[11px] text-kip-mute"><?= kip_h($hint) ?></span>
+          </a>
+        <?php endforeach; ?>
+      <?php endforeach; ?>
+    </nav>
+    <form method="post" class="border-t border-kip-border p-3">
+      <input type="hidden" name="csrf" value="<?= $csrf ?>" />
+      <input type="hidden" name="action" value="logout" />
+      <button class="w-full rounded-lg border border-kip-border bg-kip-bg px-4 py-2 text-sm text-kip-mute hover:text-white">Log out</button>
+    </form>
+  </aside>
+<?php endif; ?>
+  <div class="<?= $loggedIn ? 'lg:pl-72' : '' ?>">
   <div class="mx-auto max-w-6xl px-4 py-8">
     <header class="mb-8 flex items-center justify-between gap-4">
-      <div>
+      <?php if ($loggedIn): ?>
+        <button type="button" data-nav-open class="rounded-lg border border-kip-border bg-kip-card px-3 py-2 text-sm lg:hidden" aria-label="Open menu">&#9776; Menu</button>
+      <?php endif; ?>
+      <div class="<?= $loggedIn ? 'mr-auto' : '' ?>">
         <p class="text-xs font-semibold tracking-[0.2em] text-kip-gold">KIP COLD WALLET</p>
         <h1 class="text-2xl font-bold">Remote Admin</h1>
         <p class="text-sm text-kip-mute">Public config only. Keys, seeds, and PINs never leave the phone.</p>
       </div>
-      <?php if ($loggedIn): ?>
-        <form method="post">
-          <input type="hidden" name="csrf" value="<?= $csrf ?>" />
-          <input type="hidden" name="action" value="logout" />
-          <button class="rounded-lg border border-kip-border bg-kip-card px-4 py-2 text-sm text-kip-mute hover:text-white">Log out</button>
-        </form>
-      <?php endif; ?>
     </header>
 
     <?php if ($flash): ?>
@@ -464,14 +519,30 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
         </form>
       </section>
     <?php else: ?>
-      <p class="mb-6 rounded-xl border border-kip-border bg-kip-card px-4 py-3 text-sm text-kip-mute">
-        Wallet fetch URL:
-        <code class="ml-1 break-all text-kip-gold"><?= kip_h($apiUrl) ?></code>
-        Paste this into <code>src/config/adminConfig.ts</code> as <code>REMOTE_CONFIG_URL</code>.
-      </p>
-
       <div class="grid gap-6">
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="overview" class="grid gap-6">
+          <p class="rounded-xl border border-kip-border bg-kip-card px-4 py-3 text-sm text-kip-mute">
+            Wallet fetch URL:
+            <code class="ml-1 break-all text-kip-gold"><?= kip_h($apiUrl) ?></code>
+            Paste this into <code>src/config/adminConfig.ts</code> as <code>REMOTE_CONFIG_URL</code>.
+          </p>
+          <?php foreach ($adminNav as $group => $items): ?>
+            <?php if ($group === 'Dashboard') continue; ?>
+            <div>
+              <p class="mb-2 text-xs font-bold uppercase tracking-wider text-kip-mute"><?= kip_h($group) ?></p>
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <?php foreach ($items as $pageId => [$label, $hint]): ?>
+                  <a href="#<?= kip_h($pageId) ?>" class="rounded-2xl border border-kip-border bg-kip-card p-4 hover:border-kip-gold">
+                    <span class="block font-semibold text-kip-gold"><?= kip_h($label) ?></span>
+                    <span class="block text-sm text-kip-mute"><?= kip_h($hint) ?></span>
+                  </a>
+                <?php endforeach; ?>
+              </div>
+            </div>
+          <?php endforeach; ?>
+        </section>
+
+        <section data-page="wallets" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-2 text-lg font-semibold text-kip-gold">Two wallets</h2>
           <p class="mb-4 text-sm text-kip-mute">The merchant vault only receives USDT. Its private key is never stored here. The gas-station address is the public address of the hot wallet whose key lives only in <code>data/gas-station.env</code>.</p>
           <form method="post" class="grid gap-4">
@@ -542,7 +613,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
         </section>
 
         <?php $relayBsc = $config['relayer']['chains']['bep20']; ?>
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="relayer" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-4 text-lg font-semibold text-kip-gold">Gasless relayer V1/V2</h2>
           <form method="post" class="grid gap-4">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
@@ -600,7 +671,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="gas" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-lg font-semibold text-kip-gold">Native gas sponsorship</h2>
@@ -715,7 +786,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="fees" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-2 text-lg font-semibold text-kip-gold">Service fee &amp; monetization by chain</h2>
           <p class="mb-4 text-sm text-kip-mute">Each network has an independent fee type, amount, minimum, and collector address. Disabled networks do not charge a service fee.</p>
           <form method="post" class="grid gap-4">
@@ -769,7 +840,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="rpc" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-4 text-lg font-semibold text-kip-gold">RPC node manager</h2>
           <form method="post" class="grid gap-4">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
@@ -793,7 +864,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           <?php endif; ?>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="history" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <?php $alchemyKey = kip_alchemy_key(); ?>
           <h2 class="mb-2 text-lg font-semibold text-kip-gold">Transaction history indexer (Alchemy)</h2>
           <p class="mb-4 text-sm text-kip-mute">Gives wallets complete history on Ethereum, BNB Chain, Base, Arbitrum, Optimism, Avalanche and Polygon. The key is stored only in <code>data/indexer.env</code> and is never sent to the app. Status:
@@ -838,7 +909,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           <?php endif; ?>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="tokens" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-4 text-lg font-semibold text-kip-gold">Default tokens</h2>
           <div class="overflow-x-auto">
             <table class="mb-6 w-full min-w-[720px] text-left text-sm">
@@ -901,7 +972,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           $enabledChainsList = (array) kip_public_config($config)['features']['enabledChains'];
         ?>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="chain-tokens" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-2 text-lg font-semibold text-kip-gold">Multi-chain live tokens (all 18 networks)</h2>
           <p class="mb-4 text-sm text-kip-mute">Push new default tokens or disable existing tokens on any chain instantly (0-second update on Chrome Extension &amp; Mobile without store review).</p>
           <?php if (!empty($chainTokensMap)): ?>
@@ -950,7 +1021,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="chain-rpc" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-2 text-lg font-semibold text-kip-gold">Multi-chain RPC overrides</h2>
           <p class="mb-4 text-sm text-kip-mute">Override RPC / API endpoints for any chain immediately. Leave empty to use built-in public nodes.</p>
           <form method="post" class="grid gap-3 md:grid-cols-4">
@@ -975,7 +1046,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="features" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-4 text-lg font-semibold text-kip-gold">Feature flags &amp; enabled networks</h2>
           <form method="post" class="grid gap-4">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
@@ -1030,7 +1101,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="maintenance" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-4 text-lg font-semibold text-kip-gold">Maintenance &amp; banner</h2>
           <form method="post" class="grid gap-4">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
@@ -1049,7 +1120,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
           </form>
         </section>
 
-        <section class="rounded-2xl border border-kip-border bg-kip-card p-6">
+        <section data-page="version" class="rounded-2xl border border-kip-border bg-kip-card p-6">
           <h2 class="mb-4 text-lg font-semibold text-kip-gold">Version control (Mobile &amp; Chrome Extension)</h2>
           <form method="post" class="grid gap-4 md:grid-cols-3">
             <input type="hidden" name="csrf" value="<?= $csrf ?>" />
@@ -1075,7 +1146,57 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
       </div>
     <?php endif; ?>
   </div>
+  </div>
   <script>
+    (() => {
+      const pages = [...document.querySelectorAll('[data-page]')];
+      if (!pages.length) return;
+      const nav = document.getElementById('kip-nav');
+      const backdrop = document.getElementById('kip-nav-backdrop');
+      const links = [...document.querySelectorAll('[data-nav]')];
+      const ids = new Set(pages.map((page) => page.dataset.page));
+      const storeKey = 'kipAdminPage';
+
+      const setMenu = (open) => {
+        nav.classList.toggle('-translate-x-full', !open);
+        backdrop.classList.toggle('hidden', !open);
+      };
+
+      const show = (id) => {
+        if (!ids.has(id)) id = 'overview';
+        pages.forEach((page) => page.classList.toggle('is-active', page.dataset.page === id));
+        links.forEach((link) => {
+          const active = link.dataset.nav === id;
+          link.classList.toggle('bg-kip-bg', active);
+          link.classList.toggle('border-kip-gold', active);
+          link.classList.toggle('text-white', active);
+          link.classList.toggle('border-transparent', !active);
+          if (active) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        });
+        try { sessionStorage.setItem(storeKey, id); } catch {}
+        setMenu(false);
+      };
+
+      const fromHash = () => location.hash.replace(/^#/, '');
+      let saved = '';
+      try { saved = sessionStorage.getItem(storeKey) || ''; } catch {}
+      const initial = fromHash() || saved;
+      show(initial);
+      if (ids.has(initial) && !fromHash()) history.replaceState(null, '', `#${initial}`);
+
+      window.addEventListener('hashchange', () => {
+        show(fromHash());
+        window.scrollTo({ top: 0 });
+      });
+      document.querySelector('[data-nav-open]')?.addEventListener('click', () => setMenu(true));
+      document.querySelector('[data-nav-close]')?.addEventListener('click', () => setMenu(false));
+      backdrop?.addEventListener('click', () => setMenu(false));
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') setMenu(false);
+      });
+    })();
+
     (() => {
       const grid = document.getElementById('gas-health-grid');
       if (!grid) return;
