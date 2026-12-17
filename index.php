@@ -480,7 +480,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
             <?php if (!empty($stationAddrs['configured'])): ?>
               <div class="grid gap-2 text-xs">
                 <div class="rounded-lg border border-kip-border px-3 py-2">
-                  <div class="text-kip-mute">10 EVM Chains — BNB Smart Chain (BNB), Ethereum (ETH), Base (ETH), Arbitrum (ETH), OP Mainnet (ETH), Avalanche (AVAX), Polygon (POL), Linea (ETH), Scroll (ETH), zkSync Era (ETH)</div>
+                  <div class="text-kip-mute">11 EVM Chains — BNB Smart Chain (BNB), Ethereum (ETH), Base (ETH), Arbitrum (ETH), OP Mainnet (ETH), Avalanche (AVAX), Polygon (POL), Linea (ETH), Scroll (ETH), zkSync Era (ETH), Plasma (XPL)</div>
                   <div class="mt-0.5 select-all break-all font-mono text-white"><?= kip_h((string) $stationAddrs['evm']) ?></div>
                 </div>
                 <div class="rounded-lg border border-kip-border px-3 py-2">
@@ -712,7 +712,7 @@ $apiUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
                   'polygon' => '0x…', 'tron' => 'T…', 'sol' => 'Solana address',
                   'dot' => 'Polkadot SS58 address', 'near' => 'account.near',
                   'ton' => 'UQ…', 'apt' => '0x… (64 hex)',
-                  'linea' => '0x…', 'scroll' => '0x…', 'zksync' => '0x…',
+                  'linea' => '0x…', 'scroll' => '0x…', 'zksync' => '0x…', 'plasma' => '0x…',
                   'btc' => 'bc1… (fee paid in BTC; minimum 546 sats)', 'sui' => '0x… (64 hex)',
                   'ltc' => 'ltc1… (fee paid in LTC; minimum 5460 sats)',
                   'bch' => 'bitcoincash:q… (fee paid in BCH; minimum 546 sats)',

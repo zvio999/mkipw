@@ -9,7 +9,10 @@ require_once dirname(__DIR__) . '/gas.php';
 $result = kip_gas_signer_self_test();
 $policy = kip_sanitize_gas_sponsorship([]);
 if (
-    count($policy) !== 17 ||
+    count($policy) !== 18 ||
+    $policy['plasma']['chainId'] !== 9745 ||
+    $policy['plasma']['enabled'] ||
+    kip_gas_chain_key(9745) !== 'plasma' ||
     !$policy['bep20']['enabled'] ||
     $policy['sol']['enabled'] ||
     $policy['sui']['chainId'] !== 784 ||
@@ -19,7 +22,7 @@ if (
     kip_gas_chain_key(534352) !== 'scroll' ||
     kip_gas_chain_key(324) !== 'zksync' ||
     kip_gas_chain_key(784) !== 'sui' ||
-    !isset(kip_evm_gas_chains()[59144], kip_evm_gas_chains()[534352], kip_evm_gas_chains()[324])
+    !isset(kip_evm_gas_chains()[59144], kip_evm_gas_chains()[534352], kip_evm_gas_chains()[324], kip_evm_gas_chains()[9745])
 ) {
     throw new RuntimeException('Gas policy defaults failed.');
 }

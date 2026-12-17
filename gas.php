@@ -121,6 +121,16 @@ function kip_evm_gas_chains(): array
             'estimateGas' => true,
             'fallbackGasLimit' => '1000000',
         ],
+        9745 => [
+            'symbol' => 'XPL',
+            'mode' => 'dynamic',
+            'targetUnits' => '180000',
+            'minTopupWei' => '20000000000000000',  // 0.02 XPL
+            'maxTopupWei' => '200000000000000000', // 0.2 XPL
+            'boostPct' => '120',
+            'minGasPriceWei' => '1000000000',      // 1 gwei
+            'extraBufferWei' => '0',
+        ],
     ];
 }
 
@@ -234,7 +244,7 @@ function kip_gas_chain_key(int $chainId): ?string
     $map = [
         56 => 'bep20', 1 => 'ethereum', 8453 => 'base', 42161 => 'arbitrum',
         10 => 'optimism', 43114 => 'avalanche', 137 => 'polygon',
-        59144 => 'linea', 534352 => 'scroll', 324 => 'zksync',
+        59144 => 'linea', 534352 => 'scroll', 324 => 'zksync', 9745 => 'plasma',
         195 => 'tron', 501 => 'sol', -239 => 'ton', 1001 => 'apt',
         397 => 'near', 354 => 'dot', 784 => 'sui',
     ];

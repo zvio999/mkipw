@@ -543,7 +543,7 @@ function kip_format_gas_balance(string $raw, int $decimals, int $maxFraction = 1
 
 function kip_evm_gas_chain_keys(): array
 {
-    return ['bep20', 'ethereum', 'base', 'arbitrum', 'optimism', 'avalanche', 'polygon', 'linea', 'scroll', 'zksync'];
+    return ['bep20', 'ethereum', 'base', 'arbitrum', 'optimism', 'avalanche', 'polygon', 'linea', 'scroll', 'zksync', 'plasma'];
 }
 
 /** Which station address (see kip_all_gas_station_addresses) funds each policy chain. */

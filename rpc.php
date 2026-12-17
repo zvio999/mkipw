@@ -69,6 +69,12 @@ function kip_rpc_urls(int $chainId = 56): array
                 'https://zksync.drpc.org',
             ]);
             break;
+        case 9745:
+            $urls = array_merge($customFor('plasma'), [
+                'https://rpc.plasma.to',
+                'https://plasma.gateway.tenderly.co',
+            ]);
+            break;
         case 56:
         default:
             $urls = array_merge(

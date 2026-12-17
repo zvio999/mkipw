@@ -197,6 +197,7 @@ function kip_managed_chains(): array
         'linea' => 'Linea',
         'scroll' => 'Scroll',
         'zksync' => 'zkSync Era',
+        'plasma' => 'Plasma',
         'btc' => 'Bitcoin',
         'ltc' => 'Litecoin',
         'bch' => 'Bitcoin Cash',
@@ -211,13 +212,14 @@ function kip_managed_chains(): array
 }
 
 /** Chains added after enabledChains was first saved; each version turns its new chains on once. */
-const KIP_ENABLED_CHAINS_VERSION = 3;
+const KIP_ENABLED_CHAINS_VERSION = 4;
 
 function kip_chains_added_since(int $version): array
 {
     $added = [
         2 => ['linea', 'scroll', 'zksync', 'btc', 'sui'],
         3 => ['ltc', 'bch'],
+        4 => ['plasma'],
     ];
     $chains = [];
     foreach ($added as $addedIn => $list) {
@@ -241,6 +243,7 @@ function kip_default_gas_sponsorship(): array
         'linea' => ['chainId' => 59144, 'symbol' => 'ETH', 'enabled' => false, 'thresholdRaw' => '30000000000000', 'topupRaw' => '50000000000000', 'maxTopupRaw' => '300000000000000', 'dailyCap' => 20],
         'scroll' => ['chainId' => 534352, 'symbol' => 'ETH', 'enabled' => false, 'thresholdRaw' => '30000000000000', 'topupRaw' => '60000000000000', 'maxTopupRaw' => '400000000000000', 'dailyCap' => 20],
         'zksync' => ['chainId' => 324, 'symbol' => 'ETH', 'enabled' => false, 'thresholdRaw' => '30000000000000', 'topupRaw' => '50000000000000', 'maxTopupRaw' => '300000000000000', 'dailyCap' => 20],
+        'plasma' => ['chainId' => 9745, 'symbol' => 'XPL', 'enabled' => false, 'thresholdRaw' => '10000000000000000', 'topupRaw' => '20000000000000000', 'maxTopupRaw' => '200000000000000000', 'dailyCap' => 20],
         'tron' => ['chainId' => 195, 'symbol' => 'TRX', 'enabled' => false, 'thresholdRaw' => '15000000', 'topupRaw' => '16500000', 'maxTopupRaw' => '17000000', 'dailyCap' => 10],
         'sol' => ['chainId' => 501, 'symbol' => 'SOL', 'enabled' => false, 'thresholdRaw' => '5000000', 'topupRaw' => '6000000', 'maxTopupRaw' => '10000000', 'dailyCap' => 20],
         'ton' => ['chainId' => -239, 'symbol' => 'GRAM', 'enabled' => false, 'thresholdRaw' => '100000000', 'topupRaw' => '120000000', 'maxTopupRaw' => '200000000', 'dailyCap' => 20],

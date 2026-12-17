@@ -23,6 +23,7 @@ function kip_history_networks(): array
         'linea_mainnet' => 'linea-mainnet',
         'scroll_mainnet' => 'scroll-mainnet',
         'zksync_mainnet' => 'zksync-mainnet',
+        'plasma_mainnet' => 'plasma-mainnet',
     ];
 }
 

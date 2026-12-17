@@ -22,6 +22,7 @@ function kip_token_evm_platforms(): array
         'linea' => 'linea',
         'scroll' => 'scroll',
         'zksync' => 'zksync',
+        'plasma' => 'plasma',
     ];
 }
 
